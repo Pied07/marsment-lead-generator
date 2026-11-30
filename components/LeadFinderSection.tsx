@@ -43,6 +43,7 @@ export function LeadFinderSection({
     setLoading(true);
     setError(null);
     setSummary(null);
+    setDiscovered([]);
 
     try {
       const res = await fetch("/api/discover", {

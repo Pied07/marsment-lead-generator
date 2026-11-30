@@ -128,6 +128,8 @@ function isLikelyBusinessResult(title: string, snippet: string, city: string): b
     "top schools", "best schools", "list of", "ranking", "rankings",
     "course admission", "college admission", "directory", "businesses near me",
     "best coaching institutes", "top coaching institutes", "coaching institutes near me",
+    "contact us", "about us", "find a location", "locations", "directions",
+    "privacy policy", "terms of service", "careers",
   ];
   if (genericPages.some((phrase) => name.includes(phrase))) return false;
   if (name.split(" ").length < 2 || name.length < 5) return false;
@@ -157,17 +159,8 @@ function parseGoogleResults(html: string, city: string, baseUrl: string): Search
     const target = unwrapSearchUrl(link.attr("href") || "", baseUrl);
     if (!target) return;
 
-    const container = link.closest(".MjjYud, .tF2Cxc, .g, [data-hveid]");
-    let containerText = container.text();
-    if (!containerText || !normalizeName(containerText).includes(normalizeName(city))) {
-      for (const parent of $(heading).parents().toArray()) {
-        const text = $(parent).text().replace(/\s+/g, " ").trim();
-        if (text.length > 60 && text.length < 1600 && normalizeName(text).includes(normalizeName(city))) {
-          containerText = text;
-          break;
-        }
-      }
-    }
+    const container = link.closest(".MjjYud, .tF2Cxc, .g");
+    const containerText = container.text();
     const snippet = (containerText || link.parent().parent().text())
       .replace(/\s+/g, " ").trim().slice(0, 1200);
     if (!isLikelyBusinessResult(title, snippet, city)) return;
@@ -202,15 +195,6 @@ function parseGoogleResults(html: string, city: string, baseUrl: string): Search
     const title = (link.attr("aria-label") || link.text()).replace(/\s+/g, " ").trim();
     if (!title) return;
     let card = link.closest(".VkpGBb, .rllt__details, [data-cid]");
-    if (!card.length) {
-      for (const parent of link.parents().toArray()) {
-        const text = $(parent).text().replace(/\s+/g, " ").trim();
-        if (text.length > 40 && text.length < 700 && normalizeName(text).includes(normalizeName(city))) {
-          card = $(parent);
-          break;
-        }
-      }
-    }
     const snippet = (card.length ? card.text() : link.parent().parent().text())
       .replace(/\s+/g, " ").trim().slice(0, 1200);
     if (!isLikelyBusinessResult(title, snippet, city)) return;
@@ -287,9 +271,11 @@ function parseGoogleResults(html: string, city: string, baseUrl: string): Search
 
   const seen = new Set<string>();
   return found.filter((item) => {
-    const key = item.url
-      ? new URL(item.url).hostname + new URL(item.url).pathname.replace(/\/$/, "")
-      : normalizeName(cleanResultName(item.title));
+    const key = item.mapsUrl
+      ? item.mapsUrl.split("?")[0].toLowerCase()
+      : item.url
+        ? new URL(item.url).hostname.replace(/^www\./, "").toLowerCase()
+        : normalizeName(cleanResultName(item.title));
     if (seen.has(key)) return false;
     seen.add(key);
     return true;
@@ -306,7 +292,7 @@ async function searchGoogle(
   city: string,
   resultCount = 30
 ): Promise<SearchCandidate[]> {
-  const cacheKey = normalizeName(`${query} ${city} ${resultCount}`);
+  const cacheKey = normalizeName(`v2 ${query} ${city} ${resultCount}`);
   const now = Date.now();
   const cached = googleScrapeState.cache.get(cacheKey);
   if (cached && cached.expiresAt > now) return cached.results;
@@ -398,7 +384,7 @@ async function searchGoogle(
 }
 
 const CATEGORY_SEARCHES: Record<string, { query: string; terms: string[] }> = {
-  "Coaching Institutes": { query: "schools colleges coaching institutes", terms: ["school", "college", "institute", "institution", "academy", "vidyalaya", "polytechnic", "nursing", "coaching", "education", "management", "university", "training"] },
+  "Coaching Institutes": { query: "schools colleges coaching institutes", terms: ["school", "college", "institute", "institution", "academy", "vidyalaya", "polytechnic", "nursing", "coaching", "university"] },
   "Clinics & Healthcare": { query: "clinics hospitals doctors", terms: ["clinic", "hospital", "healthcare", "medical", "doctor", "dentist"] },
   "Restaurants & Cafes": { query: "restaurants cafes", terms: ["restaurant", "cafe", "food", "dining"] },
   "Gyms & Fitness": { query: "gyms fitness centers", terms: ["gym", "fitness", "sports", "training"] },
