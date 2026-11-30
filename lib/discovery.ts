@@ -5,7 +5,7 @@ import type { DiscoverySearchResult } from "./types";
 export { DISCOVERY_CATEGORIES };
 
 function businessNameFromTitle(title: string, city: string): string {
-  const firstPart = title.split(/[|:]/)[0].trim();
+  const firstPart = title.split(/\s[|–—]\s|\s-\s|:/)[0].trim();
   let name = firstPart;
   for (const marker of [" in ", " near ", " at "]) {
     const index = firstPart.toLowerCase().indexOf(`${marker}${city.toLowerCase()}`);
@@ -37,15 +37,17 @@ export async function discoverBusinesses(params: {
     if (name.length < 3 || seenNames.has(key)) continue;
     seenNames.add(key);
 
-    const url = new URL(candidate.url);
+    const url = candidate.url ? new URL(candidate.url) : null;
     results.push({
-      osmId: `web-${url.hostname}${url.pathname}`,
+      osmId: url
+        ? `web-${url.hostname}${url.pathname}`
+        : `google-maps-${name.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`,
       name,
       category,
       city: cleanCity,
-      address: `${cleanCity}, India`,
-      phone: null,
-      email: null,
+      address: candidate.address || "Address not listed in Google results",
+      phone: candidate.phone || null,
+      email: candidate.email || null,
       website: candidate.url,
     });
     if (results.length >= Math.min(limit * 6, 150)) break;

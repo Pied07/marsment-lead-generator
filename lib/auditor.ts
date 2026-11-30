@@ -92,6 +92,23 @@ function extractStructuredAddress($: cheerio.CheerioAPI): string | null {
       // Ignore malformed JSON-LD and keep checking the site's other blocks.
     }
   }
+  const itempropAddress = $('[itemprop="address"]').first();
+  const addressParts = [
+    itempropAddress.find('[itemprop="streetAddress"]').text(),
+    itempropAddress.find('[itemprop="addressLocality"]').text(),
+    itempropAddress.find('[itemprop="addressRegion"]').text(),
+    itempropAddress.find('[itemprop="postalCode"]').text(),
+  ].map((part) => part.replace(/\s+/g, " ").trim()).filter(Boolean);
+  if (addressParts.length) return Array.from(new Set(addressParts)).join(", ");
+
+  const addressMeta = [
+    'meta[property="business:contact_data:street_address"]',
+    'meta[name="address"]',
+  ];
+  for (const selector of addressMeta) {
+    const content = $(selector).attr("content")?.trim();
+    if (content) return content;
+  }
   return null;
 }
 

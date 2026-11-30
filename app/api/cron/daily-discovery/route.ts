@@ -132,7 +132,7 @@ async function runDailyDiscovery(request: Request) {
             phone: publicPhone,
             email: publicEmail,
             website: item.website,
-            source: "directory",
+            source: "google_search",
             osmId: item.osmId,
             score,
             websiteScore,

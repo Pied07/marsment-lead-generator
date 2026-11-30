@@ -66,11 +66,9 @@ export function LeadFinderSection({
         onLeadsUpdated(data.leads);
       }
 
-      let msg = data.usedSavedResults
-        ? `Public search pages were unavailable. Showing ${data.results?.length || 0} previously saved leads for ${city}.`
-        : `Found ${data.results?.length || 0} businesses in ${city}. Saved ${
-            data.savedCount || 0
-          } new audited & scored leads.`;
+      let msg = `Google found ${data.results?.length || 0} businesses in ${city}. Saved ${
+        data.savedCount || 0
+      } new audited & scored leads.`;
       if (data.notificationResult) {
         msg += data.notificationResult.sent
           ? " Daily digest email sent!"
@@ -187,8 +185,8 @@ export function LeadFinderSection({
       <div>
         <h2 className="text-xl font-bold text-white">Lead Finder</h2>
         <p className="text-sm text-zinc-400 mt-0.5">
-          Scrape public search results for nearby organizations, visit their
-          websites for contact details, then audit sites and score leads.
+          Search Google results for nearby organizations, scrape their listed
+          websites and public contact details, then audit and score each lead.
         </p>
       </div>
 
@@ -328,13 +326,14 @@ export function LeadFinderSection({
                 </div>
                 <div className="text-zinc-400 flex items-center gap-1">
                   <Globe className="h-3 w-3 text-zinc-500" />
-                  {item.website || "No website found"}
+                  {item.website ? (
+                    <a href={item.website} target="_blank" rel="noreferrer" className="text-sky-400 hover:underline">
+                      {item.website}
+                    </a>
+                  ) : "No website found in Google results"}
                 </div>
-                {(item.phone || item.email) && (
-                  <div className="text-emerald-400">
-                    {[item.phone, item.email].filter(Boolean).join(" • ")}
-                  </div>
-                )}
+                <div className="text-zinc-400">Phone: {item.phone || "Not listed in Google results or website"}</div>
+                <div className="text-zinc-400">Email: {item.email || "Not listed in Google results or website"}</div>
               </div>
             ))}
           </div>

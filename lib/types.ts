@@ -75,7 +75,7 @@ export interface Lead {
   phone: string | null;
   email: string | null;
   website: string | null;
-  source: "openstreetmap" | "manual" | "directory";
+  source: "openstreetmap" | "manual" | "directory" | "google_search";
   osmId?: string;
   score: number;
   websiteScore: number; // 0-100 need for website dev/redesign

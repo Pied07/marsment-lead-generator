@@ -25,40 +25,15 @@ export async function POST(request: Request) {
     const existingLeads = await readLeads();
     let results: DiscoverySearchResult[];
     let resolvedLocation = `${city}, India`;
-    let usedSavedResults = false;
-
-    try {
-      const discovered = await discoverBusinesses({ city, category, limit });
-      results = discovered.results;
-      resolvedLocation = discovered.resolvedLocation;
-    } catch (error) {
-      const savedMatches = existingLeads.filter(
-        (lead) =>
-          lead.city.toLowerCase() === city.toLowerCase() &&
-          lead.category.toLowerCase() === category.toLowerCase()
-      );
-      if (!savedMatches.length) throw error;
-      // Keep previously scraped records available during search-engine
-      // outages; these are saved records, not generated fallback businesses.
-      results = savedMatches.slice(0, limit * 2).map((lead) => ({
-        osmId: lead.osmId || lead.id,
-        name: lead.name,
-        category: lead.category,
-        city: lead.city,
-        address: lead.address,
-        phone: lead.phone,
-        email: lead.email,
-        website: lead.website,
-      }));
-      usedSavedResults = true;
-    }
+    const discovered = await discoverBusinesses({ city, category, limit });
+    results = discovered.results;
+    resolvedLocation = discovered.resolvedLocation;
 
     if (!autoProcess) {
       return NextResponse.json({
         results,
         resolvedLocation,
         savedCount: 0,
-        usedSavedResults,
       });
     }
 
@@ -79,7 +54,13 @@ export async function POST(request: Request) {
         const track = duplicate.primaryTrack || "website";
         if (trackCounts[track] < limit) {
           trackCounts[track]++;
-          selectedResults.push({ ...item, website: duplicate.website });
+          selectedResults.push({
+            ...item,
+            address: duplicate.address,
+            website: duplicate.website,
+            email: duplicate.email,
+            phone: duplicate.phone,
+          });
         }
         continue;
       }
@@ -93,7 +74,7 @@ export async function POST(request: Request) {
       const website = audit?.reachable
         ? audit.url
         : websiteCandidate;
-      const usefulOsmAddress = item.address !== `${item.city}, India`;
+      const usefulOsmAddress = !item.address.startsWith("Address not listed");
       const enrichedItem = {
         ...item,
         website,
@@ -103,6 +84,11 @@ export async function POST(request: Request) {
         item.email || duplicate?.email || audit?.extractedEmails?.[0] || null;
       const publicPhone =
         item.phone || duplicate?.phone || audit?.extractedPhones?.[0] || null;
+      const resultItem = {
+        ...enrichedItem,
+        phone: publicPhone,
+        email: publicEmail,
+      };
 
       const {
         score,
@@ -139,14 +125,14 @@ export async function POST(request: Request) {
         existingDetailsUpdated = true;
         if (trackCounts[primaryTrack] < limit) {
           trackCounts[primaryTrack]++;
-          selectedResults.push(enrichedItem);
+          selectedResults.push(resultItem);
         }
         continue;
       }
 
       if (trackCounts[primaryTrack] >= limit) continue;
       trackCounts[primaryTrack]++;
-      selectedResults.push(enrichedItem);
+      selectedResults.push(resultItem);
 
       const pitch = await generatePersonalizedPitch({
         businessName: item.name,
@@ -167,7 +153,7 @@ export async function POST(request: Request) {
         phone: publicPhone,
         email: publicEmail,
         website: enrichedItem.website,
-        source: "directory",
+        source: "google_search",
         osmId: item.osmId,
         score,
         websiteScore,
@@ -213,7 +199,6 @@ export async function POST(request: Request) {
     return NextResponse.json({
       results: selectedResults,
       resolvedLocation,
-      usedSavedResults,
       savedCount: newlySaved.length,
       newLeads: newlySaved,
       leads: updatedLeads,
