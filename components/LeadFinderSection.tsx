@@ -67,7 +67,7 @@ export function LeadFinderSection({
         onLeadsUpdated(data.leads);
       }
 
-      let msg = `Google found ${data.results?.length || 0} businesses in ${city}. Saved ${
+      let msg = `OpenStreetMap found ${data.results?.length || 0} businesses in ${city}. Saved ${
         data.savedCount || 0
       } new audited & scored leads.`;
       if (data.notificationResult) {
@@ -186,7 +186,7 @@ export function LeadFinderSection({
       <div>
         <h2 className="text-xl font-bold text-white">Lead Finder</h2>
         <p className="text-sm text-zinc-400 mt-0.5">
-          Search Google results for nearby organizations, scrape their listed
+          Find nearby OpenStreetMap business records, collect their listed
           websites and public contact details, then audit and score each lead.
         </p>
       </div>
@@ -310,7 +310,7 @@ export function LeadFinderSection({
       {discovered.length > 0 && (
         <div className="rounded-xl border border-zinc-800 bg-[#0e1320] p-5">
           <h3 className="text-sm font-semibold text-white mb-3">
-            Latest Business Discovery ({discovered.length})
+            Latest OpenStreetMap Discovery ({discovered.length})
           </h3>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
             {discovered.map((item) => (
@@ -331,10 +331,10 @@ export function LeadFinderSection({
                     <a href={item.website} target="_blank" rel="noreferrer" className="text-sky-400 hover:underline">
                       {item.website}
                     </a>
-                  ) : "No website found in Google results"}
+                  ) : "No website listed in OpenStreetMap"}
                 </div>
-                <div className="text-zinc-400">Phone: {item.phone || "Not listed in Google results or website"}</div>
-                <div className="text-zinc-400">Email: {item.email || "Not listed in Google results or website"}</div>
+                <div className="text-zinc-400">Phone: {item.phone || "Not listed in OpenStreetMap or website"}</div>
+                <div className="text-zinc-400">Email: {item.email || "Not listed in OpenStreetMap or website"}</div>
               </div>
             ))}
           </div>
@@ -352,7 +352,7 @@ export function LeadFinderSection({
               Add Business Manually (with Auto-Audit)
             </h3>
             <p className="text-xs text-zinc-500">
-              Add a specific local business from Google Maps or a directory to
+              Add a specific local business from OpenStreetMap or a directory to
               audit and score it immediately.
             </p>
           </div>
