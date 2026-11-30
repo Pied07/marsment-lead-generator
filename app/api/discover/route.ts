@@ -1,10 +1,11 @@
 import { NextResponse } from "next/server";
-import { discoverBusinessesOSM } from "@/lib/discovery";
+import { discoverBusinesses } from "@/lib/discovery";
 import { auditWebsite, calculateLeadScore } from "@/lib/auditor";
 import { generatePersonalizedPitch } from "@/lib/ai-pitch";
 import { readLeads, writeLeads } from "@/lib/storage";
 import { sendDailyLeadNotification } from "@/lib/mailer";
-import { Lead } from "@/lib/types";
+import { findBusinessWebsite } from "@/lib/business-enrichment";
+import type { DiscoverySearchResult, Lead } from "@/lib/types";
 
 export async function POST(request: Request) {
   try {
@@ -21,52 +22,137 @@ export async function POST(request: Request) {
     const limit = Math.min(Math.max(Number(body.limit || 10), 1), 25);
     const autoProcess = body.autoProcess !== false;
 
-    const { results, resolvedLocation } = await discoverBusinessesOSM({
-      city,
-      category,
-      limit,
-    });
+    const existingLeads = await readLeads();
+    let results: DiscoverySearchResult[];
+    let resolvedLocation = `${city}, India`;
+    let usedSavedResults = false;
+
+    try {
+      const discovered = await discoverBusinesses({ city, category, limit });
+      results = discovered.results;
+      resolvedLocation = discovered.resolvedLocation;
+    } catch (error) {
+      const savedMatches = existingLeads.filter(
+        (lead) =>
+          lead.city.toLowerCase() === city.toLowerCase() &&
+          lead.category.toLowerCase() === category.toLowerCase()
+      );
+      if (!savedMatches.length) throw error;
+      // Keep previously scraped records available during search-engine
+      // outages; these are saved records, not generated fallback businesses.
+      results = savedMatches.slice(0, limit * 2).map((lead) => ({
+        osmId: lead.osmId || lead.id,
+        name: lead.name,
+        category: lead.category,
+        city: lead.city,
+        address: lead.address,
+        phone: lead.phone,
+        email: lead.email,
+        website: lead.website,
+      }));
+      usedSavedResults = true;
+    }
 
     if (!autoProcess) {
       return NextResponse.json({
         results,
         resolvedLocation,
         savedCount: 0,
+        usedSavedResults,
       });
     }
 
-    const existingLeads = await readLeads();
     const newlySaved: Lead[] = [];
+    const selectedResults: typeof results = [];
+    const trackCounts = { website: 0, digital_marketing: 0 };
+    let existingDetailsUpdated = false;
 
     for (const item of results) {
+      if (trackCounts.website >= limit && trackCounts.digital_marketing >= limit) break;
       const duplicate = existingLeads.find(
         (l) =>
           (item.osmId && l.osmId === item.osmId) ||
           (l.name.toLowerCase() === item.name.toLowerCase() &&
             l.city.toLowerCase() === item.city.toLowerCase())
       );
-      if (duplicate) continue;
-
-      const audit = item.website ? await auditWebsite(item.website) : null;
+      if (duplicate?.website && duplicate.email && duplicate.phone) {
+        const track = duplicate.primaryTrack || "website";
+        if (trackCounts[track] < limit) {
+          trackCounts[track]++;
+          selectedResults.push({ ...item, website: duplicate.website });
+        }
+        continue;
+      }
+      const fallbackWebsite = !item.website && !duplicate?.website
+        ? await findBusinessWebsite(item.name, item.city)
+        : null;
+      const websiteCandidate = item.website || fallbackWebsite || duplicate?.website || null;
+      const audit = websiteCandidate
+        ? await auditWebsite(websiteCandidate, item.city)
+        : null;
+      const website = audit?.reachable
+        ? audit.url
+        : websiteCandidate;
+      const usefulOsmAddress = item.address !== `${item.city}, India`;
+      const enrichedItem = {
+        ...item,
+        website,
+        address: usefulOsmAddress ? item.address : audit?.extractedAddress || item.address,
+      };
       const publicEmail =
-        item.email || audit?.extractedEmails?.[0] || null;
+        item.email || duplicate?.email || audit?.extractedEmails?.[0] || null;
       const publicPhone =
-        item.phone || audit?.extractedPhones?.[0] || null;
+        item.phone || duplicate?.phone || audit?.extractedPhones?.[0] || null;
 
-      const { score, priority, breakdown, suggestedService } =
-        calculateLeadScore({
-          website: item.website,
-          audit,
+      const {
+        score,
+        websiteScore,
+        marketingScore,
+        primaryTrack,
+        priority,
+        breakdown,
+        suggestedService,
+      } = calculateLeadScore({
+        website: enrichedItem.website,
+        audit,
+        phone: publicPhone,
+        email: publicEmail,
+        isActive: true,
+      });
+
+      if (duplicate) {
+        Object.assign(duplicate, {
+          website: enrichedItem.website,
           phone: publicPhone,
           email: publicEmail,
-          isActive: true,
+          address: enrichedItem.address !== `${item.city}, India` ? enrichedItem.address : duplicate.address,
+          audit: enrichedItem.website ? audit : duplicate.audit,
+          score,
+          websiteScore,
+          marketingScore,
+          primaryTrack,
+          priority,
+          scoreBreakdown: breakdown,
+          suggestedService,
+          updatedAt: new Date().toISOString(),
         });
+        existingDetailsUpdated = true;
+        if (trackCounts[primaryTrack] < limit) {
+          trackCounts[primaryTrack]++;
+          selectedResults.push(enrichedItem);
+        }
+        continue;
+      }
+
+      if (trackCounts[primaryTrack] >= limit) continue;
+      trackCounts[primaryTrack]++;
+      selectedResults.push(enrichedItem);
 
       const pitch = await generatePersonalizedPitch({
         businessName: item.name,
         category: item.category,
         city: item.city,
-        website: item.website,
+        website: enrichedItem.website,
         suggestedService,
         audit,
       });
@@ -77,14 +163,18 @@ export async function POST(request: Request) {
         name: item.name,
         category: item.category,
         city: item.city,
-        address: item.address,
+        address: enrichedItem.address,
         phone: publicPhone,
         email: publicEmail,
-        website: item.website,
-        source: "openstreetmap",
+        website: enrichedItem.website,
+        source: "directory",
         osmId: item.osmId,
         score,
+        websiteScore,
+        marketingScore,
+        primaryTrack,
         priority,
+        leadStatus: "New",
         scoreBreakdown: breakdown,
         suggestedService,
         audit,
@@ -93,7 +183,7 @@ export async function POST(request: Request) {
         pitchSource: pitch.source,
         crmStage: score >= 50 ? "qualified" : "new",
         dealValue: score >= 80 ? 22000 : score >= 50 ? 15000 : 10000,
-        notes: `Discovered via OpenStreetMap (${resolvedLocation.split(",")[0]}).`,
+        notes: `Discovered from public web results for ${resolvedLocation.split(",")[0]}.`,
         followUpDate: null,
         optedOut: false,
         createdAt: now,
@@ -104,7 +194,7 @@ export async function POST(request: Request) {
     }
 
     const updatedLeads = [...newlySaved, ...existingLeads];
-    if (newlySaved.length > 0) {
+    if (newlySaved.length > 0 || existingDetailsUpdated) {
       await writeLeads(updatedLeads);
     }
 
@@ -121,8 +211,9 @@ export async function POST(request: Request) {
     }
 
     return NextResponse.json({
-      results,
+      results: selectedResults,
       resolvedLocation,
+      usedSavedResults,
       savedCount: newlySaved.length,
       newLeads: newlySaved,
       leads: updatedLeads,

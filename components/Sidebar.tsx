@@ -5,10 +5,13 @@ import {
   BarChart3,
   Bot,
   Briefcase,
+  Clock,
   Flame,
   Globe,
   LayoutDashboard,
   Mail,
+  Megaphone,
+  MonitorSmartphone,
   Search,
   Sparkles,
 } from "lucide-react";
@@ -17,11 +20,14 @@ export type DashboardTab =
   | "overview"
   | "finder"
   | "auditor"
+  | "website_leads"
+  | "marketing_leads"
   | "qualified"
   | "assistant"
   | "outreach"
   | "crm"
-  | "analytics";
+  | "analytics"
+  | "settings";
 
 export interface SystemConfigStatus {
   links: {
@@ -44,16 +50,15 @@ export interface SystemConfigStatus {
     model: string;
     online: boolean;
   };
-  n8n: {
-    webhookConfigured: boolean;
-  };
 }
 
 interface SidebarProps {
   activeTab: DashboardTab;
   onSelectTab: (tab: DashboardTab) => void;
-  hotCount: number;
+  websiteLeadsCount: number;
+  marketingLeadsCount: number;
   pendingOutreachCount: number;
+  cronEnabled: boolean;
   config: SystemConfigStatus | null;
 }
 
@@ -65,18 +70,23 @@ const NAV_ITEMS: {
   { id: "overview", label: "Overview", icon: LayoutDashboard },
   { id: "finder", label: "Lead Finder", icon: Search },
   { id: "auditor", label: "AI Website Auditor", icon: Globe },
-  { id: "qualified", label: "Qualified Leads", icon: Flame },
+  { id: "website_leads", label: "Website Leads", icon: MonitorSmartphone },
+  { id: "marketing_leads", label: "Digital Marketing Leads", icon: Megaphone },
+  { id: "qualified", label: "All Leads & Export", icon: Flame },
   { id: "assistant", label: "AI Sales Assistant", icon: Sparkles },
   { id: "outreach", label: "Outreach Manager", icon: Mail },
   { id: "crm", label: "CRM Pipeline", icon: Briefcase },
   { id: "analytics", label: "Analytics", icon: BarChart3 },
+  { id: "settings", label: "Cron & Settings", icon: Clock },
 ];
 
 export function Sidebar({
   activeTab,
   onSelectTab,
-  hotCount,
+  websiteLeadsCount,
+  marketingLeadsCount,
   pendingOutreachCount,
+  cronEnabled,
   config,
 }: SidebarProps) {
   return (
@@ -129,14 +139,30 @@ export function Sidebar({
                 />
                 {item.label}
               </span>
-              {item.id === "qualified" && hotCount > 0 && (
+              {item.id === "website_leads" && websiteLeadsCount > 0 && (
                 <span className="px-1.5 py-0.5 text-[10px] font-semibold rounded-full bg-orange-500/20 text-orange-300 border border-orange-500/30">
-                  {hotCount}
+                  {websiteLeadsCount}
+                </span>
+              )}
+              {item.id === "marketing_leads" && marketingLeadsCount > 0 && (
+                <span className="px-1.5 py-0.5 text-[10px] font-semibold rounded-full bg-purple-500/20 text-purple-300 border border-purple-500/30">
+                  {marketingLeadsCount}
                 </span>
               )}
               {item.id === "outreach" && pendingOutreachCount > 0 && (
                 <span className="px-1.5 py-0.5 text-[10px] font-semibold rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/30">
                   {pendingOutreachCount}
+                </span>
+              )}
+              {item.id === "settings" && (
+                <span
+                  className={`px-1.5 py-0.5 text-[10px] font-semibold rounded-full ${
+                    cronEnabled
+                      ? "bg-emerald-500/20 text-emerald-300 border border-emerald-500/30"
+                      : "bg-zinc-800 text-zinc-400"
+                  }`}
+                >
+                  {cronEnabled ? "ON" : "OFF"}
                 </span>
               )}
             </button>
@@ -152,8 +178,20 @@ export function Sidebar({
         </div>
         <div className="space-y-1.5 text-xs">
           <div className="flex items-center justify-between text-zinc-400">
-            <span>OpenStreetMap</span>
+            <span>Public Web Scraping</span>
             <span className="text-emerald-400 font-medium">Free • Live</span>
+          </div>
+          <div className="flex items-center justify-between text-zinc-400">
+            <span>Daily Cron</span>
+            <span
+              className={
+                cronEnabled
+                  ? "text-emerald-400 font-medium"
+                  : "text-zinc-500 font-medium"
+              }
+            >
+              {cronEnabled ? "Active" : "Paused"}
+            </span>
           </div>
           <div className="flex items-center justify-between text-zinc-400">
             <span>Ollama AI</span>

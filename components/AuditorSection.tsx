@@ -84,11 +84,13 @@ export function AuditorSection({ leads, onLeadsUpdated }: AuditorSectionProps) {
   return (
     <div className="space-y-6">
       <div>
-        <h2 className="text-xl font-bold text-white">AI Website Auditor</h2>
+        <h2 className="text-xl font-bold text-white">
+          AI Website &amp; Digital Marketing Auditor
+        </h2>
         <p className="text-sm text-zinc-400 mt-0.5">
-          Inspect any business website for SSL, load speed, mobile
-          responsiveness, enquiry forms, SEO basics, and publicly listed contact
-          details.
+          Inspect any business website for technical gaps (SSL, mobile, enquiry
+          forms) AND digital marketing health (SEO, GEO local schema, GMB/Maps
+          signals).
         </p>
       </div>
 
@@ -151,11 +153,11 @@ export function AuditorSection({ leads, onLeadsUpdated }: AuditorSectionProps) {
 
       {auditResult && scoreResult && (
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-          <div className="lg:col-span-2 rounded-xl border border-zinc-800 bg-[#0e1320] p-5 space-y-4">
+          <div className="lg:col-span-2 rounded-xl border border-zinc-800 bg-[#0e1320] p-5 space-y-5">
             <div className="flex items-center justify-between">
               <div>
                 <h3 className="text-base font-semibold text-white">
-                  Technical &amp; Conversion Audit
+                  Website &amp; Marketing Audit
                 </h3>
                 <p className="text-xs text-zinc-400 break-all">
                   {auditResult.url || "No website"}
@@ -216,13 +218,42 @@ export function AuditorSection({ leads, onLeadsUpdated }: AuditorSectionProps) {
               </div>
             </div>
 
+            {auditResult.marketing && (
+              <div className="grid grid-cols-3 gap-3 text-xs">
+                <div className="rounded-lg border border-purple-500/20 bg-purple-500/5 p-3">
+                  <div className="text-zinc-400">SEO Health</div>
+                  <div className="text-lg font-bold text-white mt-0.5">
+                    {auditResult.marketing.seoScore}/100
+                  </div>
+                </div>
+                <div className="rounded-lg border border-purple-500/20 bg-purple-500/5 p-3">
+                  <div className="text-zinc-400">GEO / Local Schema</div>
+                  <div className="text-lg font-bold text-white mt-0.5">
+                    {auditResult.marketing.geoScore}/100
+                  </div>
+                </div>
+                <div className="rounded-lg border border-purple-500/20 bg-purple-500/5 p-3">
+                  <div className="text-zinc-400">GMB / Maps Signals</div>
+                  <div className="text-lg font-bold text-white mt-0.5">
+                    {auditResult.marketing.gmbScore}/100
+                  </div>
+                </div>
+              </div>
+            )}
+
             <div>
               <h4 className="text-xs font-semibold uppercase tracking-wider text-zinc-400 mb-2">
-                Detected Problems
+                Detected Problems (Website + Marketing)
               </h4>
-              {auditResult.issues.length ? (
+              {[
+                ...auditResult.issues,
+                ...(auditResult.marketing?.marketingIssues || []),
+              ].length ? (
                 <ul className="space-y-1.5 text-xs">
-                  {auditResult.issues.map((issue) => (
+                  {[
+                    ...auditResult.issues,
+                    ...(auditResult.marketing?.marketingIssues || []),
+                  ].map((issue) => (
                     <li
                       key={issue}
                       className="flex items-center gap-2 text-amber-300"
@@ -235,7 +266,7 @@ export function AuditorSection({ leads, onLeadsUpdated }: AuditorSectionProps) {
               ) : (
                 <div className="text-xs text-emerald-400 flex items-center gap-1.5">
                   <CheckCircle2 className="h-4 w-4" />
-                  No major technical issues detected.
+                  No major technical or marketing issues detected.
                 </div>
               )}
             </div>

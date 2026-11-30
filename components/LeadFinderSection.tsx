@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { DISCOVERY_CATEGORIES } from "@/lib/discovery";
+import { DISCOVERY_CATEGORIES } from "@/lib/categories";
 import { DiscoverySearchResult, Lead } from "@/lib/types";
 import {
   CheckCircle2,
@@ -19,7 +19,9 @@ interface LeadFinderSectionProps {
 
 const PRESET_CITIES = ["Durgapur", "Asansol", "Kolkata", "Bengaluru", "Pune"];
 
-export function LeadFinderSection({ onLeadsUpdated }: LeadFinderSectionProps) {
+export function LeadFinderSection({
+  onLeadsUpdated,
+}: LeadFinderSectionProps) {
   const [city, setCity] = useState("Durgapur");
   const [category, setCategory] = useState(DISCOVERY_CATEGORIES[0]);
   const [limit, setLimit] = useState(10);
@@ -64,9 +66,11 @@ export function LeadFinderSection({ onLeadsUpdated }: LeadFinderSectionProps) {
         onLeadsUpdated(data.leads);
       }
 
-      let msg = `Found ${data.results?.length || 0} businesses in ${city}. Saved ${
-        data.savedCount || 0
-      } new audited & scored leads.`;
+      let msg = data.usedSavedResults
+        ? `Public search pages were unavailable. Showing ${data.results?.length || 0} previously saved leads for ${city}.`
+        : `Found ${data.results?.length || 0} businesses in ${city}. Saved ${
+            data.savedCount || 0
+          } new audited & scored leads.`;
       if (data.notificationResult) {
         msg += data.notificationResult.sent
           ? " Daily digest email sent!"
@@ -183,13 +187,12 @@ export function LeadFinderSection({ onLeadsUpdated }: LeadFinderSectionProps) {
       <div>
         <h2 className="text-xl font-bold text-white">Lead Finder</h2>
         <p className="text-sm text-zinc-400 mt-0.5">
-          Search public businesses by city and category using 100% free
-          OpenStreetMap data, then automatically audit websites &amp; score
-          buying intent.
+          Scrape public search results for nearby organizations, visit their
+          websites for contact details, then audit sites and score leads.
         </p>
       </div>
 
-      {/* OSM Automated Discovery Form */}
+      {/* Public search-result discovery */}
       <form
         onSubmit={handleDiscover}
         className="rounded-xl border border-zinc-800 bg-[#0e1320] p-5 space-y-4"
@@ -308,7 +311,7 @@ export function LeadFinderSection({ onLeadsUpdated }: LeadFinderSectionProps) {
       {discovered.length > 0 && (
         <div className="rounded-xl border border-zinc-800 bg-[#0e1320] p-5">
           <h3 className="text-sm font-semibold text-white mb-3">
-            Latest OpenStreetMap Discovery ({discovered.length})
+            Latest Business Discovery ({discovered.length})
           </h3>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
             {discovered.map((item) => (
@@ -325,7 +328,7 @@ export function LeadFinderSection({ onLeadsUpdated }: LeadFinderSectionProps) {
                 </div>
                 <div className="text-zinc-400 flex items-center gap-1">
                   <Globe className="h-3 w-3 text-zinc-500" />
-                  {item.website || "No website listed on OSM"}
+                  {item.website || "No website found"}
                 </div>
                 {(item.phone || item.email) && (
                   <div className="text-emerald-400">

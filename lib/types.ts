@@ -1,5 +1,17 @@
 export type LeadPriority = "hot" | "warm" | "cold";
 
+export type LeadStatus =
+  | "New"
+  | "Contacted"
+  | "Didn't Connect"
+  | "Possibly a Lead"
+  | "Potential Client"
+  | "Not Interested"
+  | "Converted"
+  | "Opted Out";
+
+export type ServiceTrack = "website" | "digital_marketing";
+
 export type CrmStage =
   | "new"
   | "qualified"
@@ -19,6 +31,19 @@ export interface ScoreBreakdown {
   contactAvailable: number; // +5
 }
 
+export interface DigitalMarketingAudit {
+  seoScore: number; // 0-100 (higher = better SEO; low means needs SEO)
+  geoScore: number; // 0-100 (LocalBusiness schema, city in title/H1, address signals)
+  gmbScore: number; // 0-100 (Google Maps/GMB link, public phone/hours/social proof)
+  hasOgTags: boolean;
+  hasCanonical: boolean;
+  hasLocalSchema: boolean;
+  hasGoogleMapsLink: boolean;
+  hasSocialLinks: boolean;
+  cityMentionedOnSite: boolean;
+  marketingIssues: string[];
+}
+
 export interface WebsiteAudit {
   url: string;
   reachable: boolean;
@@ -35,7 +60,9 @@ export interface WebsiteAudit {
   issues: string[];
   extractedEmails: string[];
   extractedPhones: string[];
+  extractedAddress?: string | null;
   contactPageUrl: string | null;
+  marketing?: DigitalMarketingAudit;
   auditedAt: string;
 }
 
@@ -51,7 +78,11 @@ export interface Lead {
   source: "openstreetmap" | "manual" | "directory";
   osmId?: string;
   score: number;
+  websiteScore: number; // 0-100 need for website dev/redesign
+  marketingScore: number; // 0-100 need for SEO / GEO / GMB marketing
+  primaryTrack: ServiceTrack;
   priority: LeadPriority;
+  leadStatus: LeadStatus;
   scoreBreakdown: ScoreBreakdown;
   suggestedService: string;
   audit: WebsiteAudit | null;
@@ -90,6 +121,6 @@ export interface DiscoverySearchResult {
   phone: string | null;
   email: string | null;
   website: string | null;
-  lat: number;
-  lon: number;
+  lat?: number;
+  lon?: number;
 }

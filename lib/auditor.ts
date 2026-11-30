@@ -1,5 +1,11 @@
 import * as cheerio from "cheerio";
-import { LeadPriority, ScoreBreakdown, WebsiteAudit } from "./types";
+import {
+  DigitalMarketingAudit,
+  LeadPriority,
+  ScoreBreakdown,
+  ServiceTrack,
+  WebsiteAudit,
+} from "./types";
 
 function normalizeUrl(raw: string): string {
   const trimmed = raw.trim();
@@ -8,7 +14,7 @@ function normalizeUrl(raw: string): string {
   return `https://${trimmed}`;
 }
 
-function extractPublicEmails(html: string, $: cheerio.CheerioAPI): string[] {
+function extractPublicEmails($: cheerio.CheerioAPI): string[] {
   const emails = new Set<string>();
 
   $('a[href^="mailto:"]').each((_, el) => {
@@ -57,7 +63,138 @@ function extractPublicPhones($: cheerio.CheerioAPI): string[] {
   return Array.from(phones).slice(0, 4);
 }
 
-export async function auditWebsite(rawUrl: string): Promise<WebsiteAudit> {
+function extractStructuredAddress($: cheerio.CheerioAPI): string | null {
+  const scripts = $('script[type="application/ld+json"]').toArray();
+  for (const script of scripts) {
+    const raw = $(script).html();
+    if (!raw) continue;
+    try {
+      const parsed: unknown = JSON.parse(raw);
+      const queue: unknown[] = Array.isArray(parsed) ? [...parsed] : [parsed];
+      while (queue.length) {
+        const value = queue.shift();
+        if (!value || typeof value !== "object") continue;
+        const record = value as Record<string, unknown>;
+        if (Array.isArray(record["@graph"])) queue.push(...(record["@graph"] as unknown[]));
+        const address = record.address;
+        if (!address || typeof address !== "object") continue;
+        const parts = address as Record<string, unknown>;
+        const formatted = [
+          parts.streetAddress,
+          parts.addressLocality,
+          parts.addressRegion,
+          parts.postalCode,
+          parts.addressCountry,
+        ].filter((part): part is string => typeof part === "string" && Boolean(part.trim()));
+        if (formatted.length) return Array.from(new Set(formatted)).join(", ");
+      }
+    } catch {
+      // Ignore malformed JSON-LD and keep checking the site's other blocks.
+    }
+  }
+  return null;
+}
+
+function analyzeDigitalMarketing(
+  $: cheerio.CheerioAPI,
+  html: string,
+  city?: string
+): DigitalMarketingAudit {
+  const title = $("title").first().text().trim();
+  const metaDesc = $('meta[name="description"]').attr("content")?.trim() || "";
+  const h1Count = $("h1").length;
+  const hasOgTags =
+    $('meta[property^="og:"]').length >= 2 ||
+    Boolean($('meta[property="og:title"]').attr("content"));
+  const hasCanonical = Boolean($('link[rel="canonical"]').attr("href"));
+
+  // GEO (Generative Engine Optimization & Local Schema)
+  const ldJsonScripts = $('script[type="application/ld+json"]')
+    .map((_, el) => $(el).html() || "")
+    .get()
+    .join(" ");
+  const hasLocalSchema =
+    /LocalBusiness|Organization|EducationalOrganization|MedicalClinic|Restaurant|Store/i.test(
+      ldJsonScripts
+    );
+
+  const lowerBody = $.text().toLowerCase();
+  const cleanCity = (city || "").trim().toLowerCase();
+  const cityMentionedOnSite = cleanCity
+    ? lowerBody.includes(cleanCity) || title.toLowerCase().includes(cleanCity)
+    : false;
+
+  // GMB / Google Maps & Social Presence
+  const allLinks = $("a[href], iframe[src]")
+    .map((_, el) => $(el).attr("href") || $(el).attr("src") || "")
+    .get()
+    .join(" ")
+    .toLowerCase();
+
+  const hasGoogleMapsLink =
+    /maps\.google\.|google\.com\/maps|goo\.gl\/maps|g\.page/i.test(allLinks);
+  const hasSocialLinks =
+    /facebook\.com|instagram\.com|linkedin\.com|youtube\.com|x\.com|twitter\.com/i.test(
+      allLinks
+    );
+
+  // Calculate SEO Score (0-100 health; lower = worse SEO)
+  let seoScore = 0;
+  if (title.length >= 10) seoScore += 25;
+  if (metaDesc.length >= 40) seoScore += 25;
+  if (h1Count > 0) seoScore += 20;
+  if (hasOgTags) seoScore += 15;
+  if (hasCanonical) seoScore += 15;
+
+  // Calculate GEO Score (0-100 health)
+  let geoScore = 0;
+  if (hasLocalSchema) geoScore += 50;
+  if (cityMentionedOnSite) geoScore += 30;
+  if (hasOgTags && metaDesc.length >= 40) geoScore += 20;
+
+  // Calculate GMB / Local Presence Score (0-100 health)
+  let gmbScore = 0;
+  if (hasGoogleMapsLink) gmbScore += 50;
+  if (hasSocialLinks) gmbScore += 30;
+  if (extractPublicPhones($).length > 0) gmbScore += 20;
+
+  const marketingIssues: string[] = [];
+  if (seoScore < 60) {
+    marketingIssues.push(
+      `Low SEO (${seoScore}/100): missing ${
+        !metaDesc ? "meta description" : !hasOgTags ? "OpenGraph tags" : "canonical/H1"
+      }`
+    );
+  }
+  if (geoScore < 50) {
+    marketingIssues.push(
+      `Low GEO (${geoScore}/100): missing LocalBusiness schema & AI-ready location signals`
+    );
+  }
+  if (gmbScore < 50) {
+    marketingIssues.push(
+      `Poor GMB / Local Signals (${gmbScore}/100): no Google Maps/GMB embed or social proof links`
+    );
+  }
+
+  return {
+    seoScore,
+    geoScore,
+    gmbScore,
+    hasOgTags,
+    hasCanonical,
+    hasLocalSchema,
+    hasGoogleMapsLink,
+    hasSocialLinks,
+    cityMentionedOnSite,
+    marketingIssues,
+  };
+}
+
+export async function auditWebsite(
+  rawUrl: string,
+  city?: string
+): Promise<WebsiteAudit> {
   const url = normalizeUrl(rawUrl);
   const auditedAt = new Date().toISOString();
 
@@ -78,7 +215,24 @@ export async function auditWebsite(rawUrl: string): Promise<WebsiteAudit> {
       issues: ["No official website found"],
       extractedEmails: [],
       extractedPhones: [],
+      extractedAddress: null,
       contactPageUrl: null,
+      marketing: {
+        seoScore: 0,
+        geoScore: 0,
+        gmbScore: 0,
+        hasOgTags: false,
+        hasCanonical: false,
+        hasLocalSchema: false,
+        hasGoogleMapsLink: false,
+        hasSocialLinks: false,
+        cityMentionedOnSite: false,
+        marketingIssues: [
+          "Low SEO (0/100): no website indexed",
+          "Low GEO (0/100): no LocalBusiness schema",
+          "Poor GMB / Local Presence: no web-to-GMB authority",
+        ],
+      },
       auditedAt,
     };
   }
@@ -174,8 +328,38 @@ export async function auditWebsite(rawUrl: string): Promise<WebsiteAudit> {
     if (loadTimeMs > 3000) issues.push(`Slow page load (${(loadTimeMs / 1000).toFixed(1)}s)`);
     if (designQuality === "outdated") issues.push("Outdated website layout & UI");
 
-    const extractedEmails = extractPublicEmails(html, $);
+    const extractedEmails = extractPublicEmails($);
     const extractedPhones = extractPublicPhones($);
+    let extractedAddress = extractStructuredAddress($);
+    if (contactPageUrl) {
+      try {
+        const contactUrl = new URL(contactPageUrl);
+        if (contactUrl.hostname === new URL(finalUrl).hostname) {
+          const contactController = new AbortController();
+          const contactTimeout = setTimeout(() => contactController.abort(), 3500);
+          const contactResponse = await fetch(contactUrl, {
+            redirect: "follow",
+            signal: contactController.signal,
+            headers: { "User-Agent": "MarsMentLeadAuditor/1.0", Accept: "text/html" },
+          });
+          clearTimeout(contactTimeout);
+          if (contactResponse.ok) {
+            const contactHtml = await contactResponse.text();
+            const contactPage = cheerio.load(contactHtml);
+            extractedAddress = extractedAddress || extractStructuredAddress(contactPage);
+            for (const email of extractPublicEmails(contactPage)) {
+              if (!extractedEmails.includes(email)) extractedEmails.push(email);
+            }
+            for (const phone of extractPublicPhones(contactPage)) {
+              if (!extractedPhones.includes(phone)) extractedPhones.push(phone);
+            }
+          }
+        }
+      } catch {
+        // Contact details on an inaccessible contact page remain unknown.
+      }
+    }
+    const marketing = analyzeDigitalMarketing($, html, city);
 
     return {
       url: finalUrl,
@@ -193,7 +377,9 @@ export async function auditWebsite(rawUrl: string): Promise<WebsiteAudit> {
       issues,
       extractedEmails,
       extractedPhones,
+      extractedAddress,
       contactPageUrl,
+      marketing,
       auditedAt,
     };
   } catch {
@@ -217,7 +403,24 @@ export async function auditWebsite(rawUrl: string): Promise<WebsiteAudit> {
       ],
       extractedEmails: [],
       extractedPhones: [],
+      extractedAddress: null,
       contactPageUrl: null,
+      marketing: {
+        seoScore: 0,
+        geoScore: 0,
+        gmbScore: 0,
+        hasOgTags: false,
+        hasCanonical: false,
+        hasLocalSchema: false,
+        hasGoogleMapsLink: false,
+        hasSocialLinks: false,
+        cityMentionedOnSite: false,
+        marketingIssues: [
+          "Low SEO (0/100): website unreachable",
+          "Low GEO (0/100): unreachable for AI/local search",
+          "Poor GMB / Local Presence: broken website link",
+        ],
+      },
       auditedAt,
     };
   }
@@ -231,6 +434,9 @@ export function calculateLeadScore(params: {
   isActive?: boolean;
 }): {
   score: number;
+  websiteScore: number;
+  marketingScore: number;
+  primaryTrack: ServiceTrack;
   priority: LeadPriority;
   breakdown: ScoreBreakdown;
   suggestedService: string;
@@ -246,7 +452,6 @@ export function calculateLeadScore(params: {
   let weakSeo = 0;
 
   if (!hasWebsite) {
-    // Businesses with no website also lack enquiry form, mobile experience, and web SEO
     noEnquiryForm = 15;
     poorMobile = 15;
     weakSeo = 10;
@@ -268,7 +473,8 @@ export function calculateLeadScore(params: {
   const hasAnyContact = Boolean(
     phone ||
       email ||
-      (audit && (audit.extractedEmails.length > 0 || audit.extractedPhones.length > 0))
+      (audit &&
+        (audit.extractedEmails.length > 0 || audit.extractedPhones.length > 0))
   );
   const contactAvailable = hasAnyContact ? 5 : 0;
 
@@ -293,6 +499,36 @@ export function calculateLeadScore(params: {
       contactAvailable
   );
 
+  // Separate Website Need Score (0-100) vs Digital Marketing Need Score (0-100)
+  const websiteScore = !hasWebsite
+    ? 95
+    : Math.min(
+        100,
+        Math.round(
+          ((outdatedWebsite + noEnquiryForm + poorMobile) / 50) * 100
+        )
+      );
+
+  let marketingScore = 70;
+  if (audit?.marketing) {
+    const avgHealth =
+      (audit.marketing.seoScore +
+        audit.marketing.geoScore +
+        audit.marketing.gmbScore) /
+      3;
+    // Higher marketingScore = bigger gap = higher buying intent for Digital Marketing
+    marketingScore = Math.max(10, Math.min(100, Math.round(100 - avgHealth)));
+  } else if (!hasWebsite) {
+    // No website yet -> primary need is Website Development first
+    marketingScore = 60;
+  }
+
+  // Classify primary track so Website Leads and Digital Marketing Leads each show relevant prospects
+  const primaryTrack: ServiceTrack =
+    !hasWebsite || websiteScore >= marketingScore
+      ? "website"
+      : "digital_marketing";
+
   let priority: LeadPriority = "cold";
   if (score >= 80) priority = "hot";
   else if (score >= 50) priority = "warm";
@@ -300,6 +536,8 @@ export function calculateLeadScore(params: {
   let suggestedService = "Digital Presence Audit";
   if (noWebsite > 0) {
     suggestedService = "New High-Converting Website + Lead Funnel";
+  } else if (primaryTrack === "digital_marketing") {
+    suggestedService = "SEO, GEO & Google Business (GMB) Growth";
   } else if (outdatedWebsite >= 15 && noEnquiryForm > 0) {
     suggestedService = "Website Redesign + Lead Generation";
   } else if (poorMobile > 0 || weakSeo > 0) {
@@ -308,5 +546,13 @@ export function calculateLeadScore(params: {
     suggestedService = "Enquiry Funnel & Conversion Upgrade";
   }
 
-  return { score, priority, breakdown, suggestedService };
+  return {
+    score,
+    websiteScore,
+    marketingScore,
+    primaryTrack,
+    priority,
+    breakdown,
+    suggestedService,
+  };
 }

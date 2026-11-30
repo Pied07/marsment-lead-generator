@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { Lead, OutreachRecord } from "@/lib/types";
+import { AppSettings, DEFAULT_SETTINGS } from "@/lib/settings-types";
 import { Sidebar, DashboardTab, SystemConfigStatus } from "@/components/Sidebar";
 import { OverviewSection } from "@/components/OverviewSection";
 import { LeadFinderSection } from "@/components/LeadFinderSection";
@@ -11,38 +12,41 @@ import { SalesAssistantSection } from "@/components/SalesAssistantSection";
 import { OutreachSection } from "@/components/OutreachSection";
 import { CRMSection } from "@/components/CRMSection";
 import { AnalyticsSection } from "@/components/AnalyticsSection";
-import { Loader2 } from "lucide-react";
+import { SettingsSection } from "@/components/SettingsSection";
+import { Download, Loader2, Power } from "lucide-react";
 
 export default function Dashboard() {
   const [activeTab, setActiveTab] = useState<DashboardTab>("overview");
   const [leads, setLeads] = useState<Lead[]>([]);
   const [outreach, setOutreach] = useState<OutreachRecord[]>([]);
   const [config, setConfig] = useState<SystemConfigStatus | null>(null);
+  const [settings, setSettings] = useState<AppSettings>(DEFAULT_SETTINGS);
   const [loading, setLoading] = useState(true);
+  const [togglingCron, setTogglingCron] = useState(false);
 
-  // AI Sales Assistant: selected lead cross-navigation
   const [selectedPitchLeadId, setSelectedPitchLeadId] = useState<string>("");
-
-  // Email digest state
   const [sendingDigest, setSendingDigest] = useState(false);
   const [digestStatus, setDigestStatus] = useState<string | null>(null);
 
   const loadData = useCallback(async () => {
     setLoading(true);
     try {
-      const [leadsRes, outreachRes, configRes] = await Promise.all([
+      const [leadsRes, outreachRes, configRes, settingsRes] = await Promise.all([
         fetch("/api/leads"),
         fetch("/api/outreach"),
         fetch("/api/config"),
+        fetch("/api/settings"),
       ]);
 
       const leadsData = await leadsRes.json();
       const outreachData = await outreachRes.json();
       const configData = await configRes.json();
+      const settingsData = await settingsRes.json();
 
       if (leadsData.leads) setLeads(leadsData.leads);
       if (outreachData.records) setOutreach(outreachData.records);
       setConfig(configData);
+      if (settingsData.cron) setSettings(settingsData);
     } finally {
       setLoading(false);
     }
@@ -52,13 +56,29 @@ export default function Dashboard() {
     void loadData();
   }, [loadData]);
 
-  const handleSelectForPitch = useCallback(
-    (leadId: string) => {
-      setSelectedPitchLeadId(leadId);
-      setActiveTab("assistant");
-    },
-    []
-  );
+  const handleToggleCronQuick = useCallback(async () => {
+    setTogglingCron(true);
+    try {
+      const next: AppSettings = {
+        ...settings,
+        cron: { ...settings.cron, enabled: !settings.cron.enabled },
+      };
+      const res = await fetch("/api/settings", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(next),
+      });
+      const data = (await res.json()) as AppSettings;
+      if (res.ok) setSettings(data);
+    } finally {
+      setTogglingCron(false);
+    }
+  }, [settings]);
+
+  const handleSelectForPitch = useCallback((leadId: string) => {
+    setSelectedPitchLeadId(leadId);
+    setActiveTab("assistant");
+  }, []);
 
   const handleSendDigest = useCallback(async () => {
     setSendingDigest(true);
@@ -82,7 +102,12 @@ export default function Dashboard() {
     }
   }, []);
 
-  const hotCount = leads.filter((l) => l.priority === "hot").length;
+  const websiteLeadsCount = leads.filter(
+    (l) => l.primaryTrack === "website"
+  ).length;
+  const marketingLeadsCount = leads.filter(
+    (l) => l.primaryTrack === "digital_marketing"
+  ).length;
   const pendingOutreachCount = outreach.filter(
     (o) => o.status === "pending_approval"
   ).length;
@@ -113,13 +138,52 @@ export default function Dashboard() {
       <Sidebar
         activeTab={activeTab}
         onSelectTab={setActiveTab}
-        hotCount={hotCount}
+        websiteLeadsCount={websiteLeadsCount}
+        marketingLeadsCount={marketingLeadsCount}
         pendingOutreachCount={pendingOutreachCount}
+        cronEnabled={settings.cron.enabled}
         config={config}
       />
 
-      <main className="flex-1 overflow-auto">
-        <div className="max-w-7xl mx-auto p-6 lg:p-8">
+      <main className={`flex-1 flex flex-col ${activeTab === "website_leads" || activeTab === "marketing_leads" || activeTab === "qualified" ? "h-screen min-h-0 overflow-hidden" : "min-h-screen overflow-auto"}`}>
+        {/* Top Control Bar */}
+        <header className="border-b border-zinc-800/80 bg-[#0b0f19]/70 px-6 lg:px-8 py-3 flex flex-wrap items-center justify-between gap-3">
+          <div className="text-xs text-zinc-400">
+            <span className="text-zinc-200 font-semibold">
+              {leads.length} Real Leads
+            </span>{" "}
+            • Website: <span className="text-blue-300">{websiteLeadsCount}</span>{" "}
+            • Digital Marketing:{" "}
+            <span className="text-purple-300">{marketingLeadsCount}</span>
+          </div>
+
+          <div className="flex items-center gap-2.5">
+            <a
+              href="/api/leads/export"
+              download
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-zinc-700 bg-zinc-900 hover:bg-zinc-800 text-xs font-medium text-zinc-200"
+            >
+              <Download className="h-3.5 w-3.5 text-emerald-400" />
+              Google Sheet (.CSV)
+            </a>
+
+            <button
+              type="button"
+              onClick={handleToggleCronQuick}
+              disabled={togglingCron}
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border cursor-pointer transition-all ${
+                settings.cron.enabled
+                  ? "bg-emerald-500/15 border-emerald-500/40 text-emerald-300 hover:bg-emerald-500/25"
+                  : "bg-zinc-900 border-zinc-700 text-zinc-400 hover:text-zinc-200"
+              }`}
+            >
+              <Power className="h-3.5 w-3.5" />
+              Cron: {settings.cron.enabled ? "ON" : "OFF"}
+            </button>
+          </div>
+        </header>
+
+        <div className={`max-w-7xl w-full mx-auto p-6 lg:p-8 flex-1 ${activeTab === "website_leads" || activeTab === "marketing_leads" || activeTab === "qualified" ? "min-h-0 overflow-hidden" : ""}`}>
           {activeTab === "overview" && (
             <OverviewSection
               leads={leads}
@@ -138,6 +202,24 @@ export default function Dashboard() {
 
           {activeTab === "auditor" && (
             <AuditorSection leads={leads} onLeadsUpdated={setLeads} />
+          )}
+
+          {activeTab === "website_leads" && (
+            <QualifiedLeadsSection
+              leads={leads}
+              trackFilter="website"
+              onLeadsUpdated={setLeads}
+              onSelectForPitch={handleSelectForPitch}
+            />
+          )}
+
+          {activeTab === "marketing_leads" && (
+            <QualifiedLeadsSection
+              leads={leads}
+              trackFilter="digital_marketing"
+              onLeadsUpdated={setLeads}
+              onSelectForPitch={handleSelectForPitch}
+            />
           )}
 
           {activeTab === "qualified" && (
@@ -177,6 +259,14 @@ export default function Dashboard() {
 
           {activeTab === "analytics" && (
             <AnalyticsSection leads={leads} outreach={outreach} />
+          )}
+
+          {activeTab === "settings" && (
+            <SettingsSection
+              settings={settings}
+              onSettingsUpdated={setSettings}
+              onLeadsUpdated={setLeads}
+            />
           )}
         </div>
       </main>

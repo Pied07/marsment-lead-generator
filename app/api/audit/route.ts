@@ -7,48 +7,60 @@ export async function POST(request: Request) {
     const body = (await request.json()) as {
       url?: string;
       leadId?: string;
+      city?: string;
     };
 
     const rawUrl = body.url?.trim() || "";
-    const audit = await auditWebsite(rawUrl);
+    const leads = await readLeads();
+    const existing = body.leadId
+      ? leads.find((l) => l.id === body.leadId)
+      : undefined;
 
-    if (body.leadId) {
-      const leads = await readLeads();
+    const audit = await auditWebsite(rawUrl, existing?.city || body.city);
+
+    if (existing) {
       const idx = leads.findIndex((l) => l.id === body.leadId);
-      if (idx >= 0) {
-        const current = leads[idx];
-        const publicEmail =
-          current.email || audit.extractedEmails[0] || null;
-        const publicPhone =
-          current.phone || audit.extractedPhones[0] || null;
-        const { score, priority, breakdown, suggestedService } =
-          calculateLeadScore({
-            website: rawUrl || current.website,
-            audit,
-            phone: publicPhone,
-            email: publicEmail,
-            isActive: true,
-          });
+      const publicEmail =
+        existing.email || audit.extractedEmails[0] || null;
+      const publicPhone =
+        existing.phone || audit.extractedPhones[0] || null;
+      const {
+        score,
+        websiteScore,
+        marketingScore,
+        primaryTrack,
+        priority,
+        breakdown,
+        suggestedService,
+      } = calculateLeadScore({
+        website: rawUrl || existing.website,
+        audit,
+        phone: publicPhone,
+        email: publicEmail,
+        isActive: true,
+      });
 
-        leads[idx] = {
-          ...current,
-          website: rawUrl || current.website,
-          email: publicEmail,
-          phone: publicPhone,
-          audit,
-          score,
-          priority,
-          scoreBreakdown: breakdown,
-          suggestedService,
-          updatedAt: new Date().toISOString(),
-        };
-        await writeLeads(leads);
-        return NextResponse.json({
-          audit,
-          lead: leads[idx],
-          leads,
-        });
-      }
+      leads[idx] = {
+        ...existing,
+        website: rawUrl || existing.website,
+        email: publicEmail,
+        phone: publicPhone,
+        audit,
+        score,
+        websiteScore,
+        marketingScore,
+        primaryTrack,
+        priority,
+        scoreBreakdown: breakdown,
+        suggestedService,
+        updatedAt: new Date().toISOString(),
+      };
+      await writeLeads(leads);
+      return NextResponse.json({
+        audit,
+        lead: leads[idx],
+        leads,
+      });
     }
 
     const scoring = calculateLeadScore({

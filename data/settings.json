@@ -1,0 +1,16 @@
+{
+  "cron": {
+    "enabled": true,
+    "timeHour": 9,
+    "timeMinute": 0,
+    "cities": [
+      "Durgapur"
+    ],
+    "categories": [
+      "Coaching Institutes"
+    ],
+    "limitPerRun": 10,
+    "notifyEmail": true
+  },
+  "updatedAt": "2026-11-30T09:58:47.253Z"
+}

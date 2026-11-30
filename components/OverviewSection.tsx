@@ -53,7 +53,7 @@ export function OverviewSection({
             MARSMENT LEAD GENERATOR
           </h2>
           <p className="text-sm text-zinc-400 mt-1 max-w-2xl">
-            Discover local businesses on OpenStreetMap, audit their websites for
+            Scrape public search results for local businesses, audit their websites for
             missing enquiry forms &amp; mobile/SEO gaps, score buying intent out
             of 100, and prepare personalized outreach — 100% free.
           </p>
