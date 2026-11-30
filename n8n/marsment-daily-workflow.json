@@ -1,0 +1,53 @@
+{
+  "name": "MarsMent Lead Generator — Daily 9 AM Discovery",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 9 * * *"
+            }
+          ]
+        }
+      },
+      "id": "schedule-9am",
+      "name": "Daily Schedule (9 AM)",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [180, 240]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://localhost:3000/api/discover",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "{\n  \"city\": \"Durgapur\",\n  \"category\": \"Coaching Institutes\",\n  \"limit\": 15,\n  \"autoProcess\": true,\n  \"notifyEmail\": true\n}"
+      },
+      "id": "marsment-discover",
+      "name": "Discover + Audit + Score + Notify",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [440, 240]
+    }
+  ],
+  "connections": {
+    "Daily Schedule (9 AM)": {
+      "main": [
+        [
+          {
+            "node": "Discover + Audit + Score + Notify",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  }
+}
