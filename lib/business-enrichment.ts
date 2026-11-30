@@ -1,4 +1,5 @@
 import * as cheerio from "cheerio";
+import { isSupabaseStorageConfigured, readStoredValue, writeStoredValue } from "./supabase-store";
 
 interface SearchCandidate {
   title: string;
@@ -8,6 +9,28 @@ interface SearchCandidate {
   address?: string | null;
   phone?: string | null;
   email?: string | null;
+}
+
+interface GoogleScrapeState {
+  cache: Map<string, { expiresAt: number; results: SearchCandidate[] }>;
+  blockedUntil: number;
+  nextRequestAt: number;
+}
+
+const globalWithScrapeState = globalThis as typeof globalThis & {
+  __marsmentGoogleScrapeState?: GoogleScrapeState;
+};
+const googleScrapeState =
+  globalWithScrapeState.__marsmentGoogleScrapeState ??=
+    { cache: new Map(), blockedUntil: 0, nextRequestAt: 0 };
+
+class GoogleRateLimitError extends Error {
+  statusCode = 429;
+
+  constructor(retryAfterSeconds: number) {
+    super(`Google is rate-limiting searches from this server. Try again in about ${retryAfterSeconds} seconds.`);
+    this.name = "GoogleRateLimitError";
+  }
 }
 
 const DIRECTORY_HOSTS = [
@@ -121,7 +144,7 @@ function isLikelyBusinessResult(title: string, snippet: string, city: string): b
   // The query itself is location-scoped. Google does not always repeat the
   // locality in each organic snippet, so don't discard otherwise named
   // businesses solely because its snippet omits the city.
-  return Boolean(allText) && Boolean(city.trim());
+  return Boolean(allText) && Boolean(city.trim()) && allText.includes(normalizeName(city));
 }
 
 function parseGoogleResults(html: string, city: string, baseUrl: string): SearchCandidate[] {
@@ -281,63 +304,97 @@ function parseGoogleResults(html: string, city: string, baseUrl: string): Search
 async function searchGoogle(
   query: string,
   city: string,
-  start = 0,
-  localResults = false
+  resultCount = 30
 ): Promise<SearchCandidate[]> {
-  let lastError: unknown;
-  const endpoints = [
-    { host: "www.google.co.in", basic: true, igu: false },
-    { host: "www.google.com", basic: true, igu: false },
-    { host: "www.google.com", basic: false, igu: true },
-  ];
+  const cacheKey = normalizeName(`${query} ${city} ${resultCount}`);
+  const now = Date.now();
+  const cached = googleScrapeState.cache.get(cacheKey);
+  if (cached && cached.expiresAt > now) return cached.results;
 
-  for (const endpoint of endpoints) {
-    const baseUrl = `https://${endpoint.host}`;
-    const params = new URLSearchParams({
-      hl: "en",
-      gl: "in",
-      num: "10",
-      start: String(start),
-      q: query,
-    });
-    if (endpoint.basic) params.set("gbv", "1");
-    if (endpoint.igu) params.set("igu", "1");
-    if (localResults) params.set("tbm", "lcl");
-
+  const persistentCacheKey = `google-search:${cacheKey}`;
+  if (isSupabaseStorageConfigured()) {
     try {
-      const response = await fetch(`${baseUrl}/search?${params.toString()}`, {
-        signal: AbortSignal.timeout(10000),
-        headers: {
-          "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/142.0.0.0 Safari/537.36",
-          "Accept-Language": "en-IN,en;q=0.9",
-          Accept: "text/html,application/xhtml+xml",
-          "Upgrade-Insecure-Requests": "1",
-          "Sec-Fetch-Dest": "document",
-          "Sec-Fetch-Mode": "navigate",
-          "Sec-Fetch-Site": "none",
-        },
-      });
-      if (!response.ok) {
-        lastError = new Error(`Google search returned HTTP ${response.status}.`);
-        continue;
+      const sharedCache = await readStoredValue<{ expiresAt: number; results: SearchCandidate[] }>(persistentCacheKey);
+      if (sharedCache && sharedCache.expiresAt > now) {
+        googleScrapeState.cache.set(cacheKey, sharedCache);
+        return sharedCache.results;
       }
-      const html = await response.text();
-      if (/unusual traffic|detected unusual traffic|recaptcha|sorry\/index|before you continue to google|consent\.google\.com/i.test(html)) {
-        lastError = new Error("Google is temporarily limiting automated searches or requiring consent.");
-        continue;
+      const sharedBackoff = await readStoredValue<number>("google-search:blocked-until");
+      if (sharedBackoff && sharedBackoff > now) {
+        googleScrapeState.blockedUntil = sharedBackoff;
       }
-      const candidates = parseGoogleResults(html, city, baseUrl);
-      if (candidates.length) return candidates;
-      lastError = new Error("Google returned a page without readable business result cards.");
-    } catch (error) {
-      lastError = error;
+    } catch {
+      // Keep search available if shared cache storage hasn't been set up.
     }
   }
-
-  if (lastError && !(lastError instanceof Error && lastError.message.includes("without readable"))) {
-    throw lastError;
+  if (googleScrapeState.blockedUntil > now) {
+    throw new GoogleRateLimitError(Math.ceil((googleScrapeState.blockedUntil - now) / 1000));
   }
-  return [];
+
+  // Serialize raw search requests and leave space between them to reduce
+  // repeated-hit throttling when users enrich several leads at once.
+  const requestAt = Math.max(now, googleScrapeState.nextRequestAt);
+  googleScrapeState.nextRequestAt = requestAt + 2500;
+  if (requestAt > now) await new Promise((resolve) => setTimeout(resolve, requestAt - now));
+
+  const baseUrl = "https://www.google.com";
+  const params = new URLSearchParams({
+    hl: "en",
+    gl: "in",
+    num: String(Math.min(Math.max(resultCount, 10), 50)),
+    q: query,
+  });
+
+  const response = await fetch(`${baseUrl}/search?${params.toString()}`, {
+    signal: AbortSignal.timeout(12000),
+    headers: {
+      "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/142.0.0.0 Safari/537.36",
+      "Accept-Language": "en-IN,en;q=0.9",
+      Accept: "text/html,application/xhtml+xml",
+      "Upgrade-Insecure-Requests": "1",
+      "Sec-Fetch-Dest": "document",
+      "Sec-Fetch-Mode": "navigate",
+      "Sec-Fetch-Site": "none",
+    },
+  });
+  if (response.status === 429) {
+    const retryHeader = response.headers.get("retry-after");
+    const retrySeconds = retryHeader
+      ? /^\d+$/.test(retryHeader)
+        ? Number(retryHeader)
+        : Math.max(1, Math.ceil((Date.parse(retryHeader) - Date.now()) / 1000))
+      : 15 * 60;
+    const boundedRetrySeconds = Math.min(Math.max(retrySeconds, 60), 60 * 60);
+    googleScrapeState.blockedUntil = Date.now() + boundedRetrySeconds * 1000;
+    if (isSupabaseStorageConfigured()) {
+      try {
+        await writeStoredValue("google-search:blocked-until", googleScrapeState.blockedUntil);
+      } catch {
+        // The in-process cooldown still prevents repeated requests on this instance.
+      }
+    }
+    throw new GoogleRateLimitError(boundedRetrySeconds);
+  }
+  if (!response.ok) throw new Error(`Google search returned HTTP ${response.status}.`);
+
+  const html = await response.text();
+  if (/unusual traffic|detected unusual traffic|recaptcha|sorry\/index|before you continue to google|consent\.google\.com/i.test(html)) {
+    throw new Error("Google is requiring consent or limiting automated searches from this server.");
+  }
+  const results = parseGoogleResults(html, city, baseUrl);
+  const resultCache = {
+    results,
+    expiresAt: Date.now() + (results.length ? 10 : 2) * 60 * 1000,
+  };
+  googleScrapeState.cache.set(cacheKey, resultCache);
+  if (isSupabaseStorageConfigured()) {
+    try {
+      await writeStoredValue(persistentCacheKey, resultCache);
+    } catch {
+      // The in-process cache still helps on hosts where shared storage is unavailable.
+    }
+  }
+  return results;
 }
 
 const CATEGORY_SEARCHES: Record<string, { query: string; terms: string[] }> = {
@@ -358,28 +415,16 @@ export async function scrapeNearbyBusinesses(
   limit: number
 ): Promise<SearchCandidate[]> {
   const search = CATEGORY_SEARCHES[category] || { query: category, terms: [category] };
-  const query = `${search.query} near ${city} India`;
-  const pageCount = Math.ceil(Math.min(limit * 2, 50) / 10);
-  const pages = await Promise.allSettled(
-    [
-      ...Array.from({ length: pageCount }, (_, page) => searchGoogle(query, city, page * 10)),
-      searchGoogle(query, city, 0, true),
-    ]
-  );
-  const failedPage = pages.find((page) => page.status === "rejected");
-  const results = pages.flatMap((page) => page.status === "fulfilled" ? page.value : []);
-  if (!results.length && failedPage?.status === "rejected") throw failedPage.reason;
+  const query = `(${search.query}) ${city} West Bengal India`;
+  const results = await searchGoogle(query, city, Math.min(limit * 2, 50));
   const categoryTerms = search.terms.map((term) => normalizeName(term));
-  const relevant = results.sort((a, b) => {
-    const score = (candidate: SearchCandidate) => {
+  const relevant = results.filter((candidate) => {
     const content = normalizeName(`${candidate.title} ${candidate.snippet}`);
-      return categoryTerms.filter((term) => content.includes(term)).length;
-    };
-    return score(b) - score(a);
+    return categoryTerms.some((term) => content.includes(term));
   });
   if (!relevant.length) {
     throw new Error(
-      `Google returned no readable ${category.toLowerCase()} business result cards for ${city}. It may be showing a consent or CAPTCHA page, or a result layout the scraper cannot parse.`
+      `Google returned no local ${category.toLowerCase()} businesses with matching names and location details for ${city}. Google may be rate-limiting the search or showing results that do not identify their location.`
     );
   }
   return relevant.slice(0, Math.min(limit * 2, 50));
@@ -391,7 +436,7 @@ export async function findBusinessWebsite(
   city: string
 ): Promise<string | null> {
   const query = `"${businessName}" ${city} official website`;
-  const candidates = await searchGoogle(query, city);
+  const candidates = await searchGoogle(query, city, 10);
   const exactMatches = candidates.filter((candidate) =>
     candidate.url && titleMatchesBusiness(candidate.title, businessName)
   );

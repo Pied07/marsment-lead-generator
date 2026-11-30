@@ -4,7 +4,6 @@ import { auditWebsite, calculateLeadScore } from "@/lib/auditor";
 import { generatePersonalizedPitch } from "@/lib/ai-pitch";
 import { readLeads, writeLeads } from "@/lib/storage";
 import { sendDailyLeadNotification } from "@/lib/mailer";
-import { findBusinessWebsite } from "@/lib/business-enrichment";
 import type { DiscoverySearchResult, Lead } from "@/lib/types";
 
 export async function POST(request: Request) {
@@ -64,10 +63,7 @@ export async function POST(request: Request) {
         }
         continue;
       }
-      const fallbackWebsite = !item.website && !duplicate?.website
-        ? await findBusinessWebsite(item.name, item.city)
-        : null;
-      const websiteCandidate = item.website || fallbackWebsite || duplicate?.website || null;
+      const websiteCandidate = item.website || duplicate?.website || null;
       const audit = websiteCandidate
         ? await auditWebsite(websiteCandidate, item.city)
         : null;
@@ -205,6 +201,11 @@ export async function POST(request: Request) {
       notificationResult,
     });
   } catch (err) {
+    const statusCode =
+      err && typeof err === "object" && "statusCode" in err &&
+      typeof err.statusCode === "number"
+        ? err.statusCode
+        : 500;
     return NextResponse.json(
       {
         error:
@@ -212,7 +213,7 @@ export async function POST(request: Request) {
             ? err.message
             : "Discovery failed. Please try another city or retry.",
       },
-      { status: 500 }
+      { status: statusCode }
     );
   }
 }
