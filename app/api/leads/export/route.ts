@@ -1,5 +1,7 @@
 import { NextResponse } from "next/server";
 import { readLeads } from "@/lib/storage";
+import { hideSearchPageLeads } from "@/lib/search-result-filter";
+import { leadBelongsToTrack } from "@/lib/lead-tracks";
 
 function escapeCsv(val: unknown): string {
   const str = String(val ?? "");
@@ -12,10 +14,10 @@ function escapeCsv(val: unknown): string {
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
   const track = searchParams.get("track"); // optional: "website" | "digital_marketing"
-  const leads = await readLeads();
+  const leads = hideSearchPageLeads(await readLeads());
 
   const filtered = track
-    ? leads.filter((l) => l.primaryTrack === track)
+    ? leads.filter((l) => leadBelongsToTrack(l, track as "website" | "digital_marketing"))
     : leads;
 
   const headers = [
@@ -48,7 +50,7 @@ export async function GET(request: Request) {
   const rows = filtered.map((l) => [
     l.name,
     l.leadStatus || "New",
-    l.primaryTrack === "digital_marketing" ? "Digital Marketing" : "Website",
+    (track || l.primaryTrack) === "digital_marketing" ? "Digital Marketing" : "Website",
     l.priority.toUpperCase(),
     l.score,
     l.websiteScore,

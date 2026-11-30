@@ -1,26 +1,34 @@
 import { DISCOVERY_CATEGORIES } from "./categories";
-import { discoverFromOpenStreetMap } from "./osm-discovery";
+import { discoverFromPublicSearch } from "./web-search-discovery";
 
 export { DISCOVERY_CATEGORIES };
 
 export async function discoverBusinesses(params: {
   city: string;
+  state?: string;
+  country?: string;
+  scope?: "city" | "state" | "country" | "cascade";
   category: string;
   limit?: number;
+  excludeNames?: string[];
 }) {
   const city = params.city.trim() || "Durgapur";
-  const limit = Math.min(Math.max(Number(params.limit || 10), 1), 25);
-  const results = await discoverFromOpenStreetMap({
+  const limit = Math.min(Math.max(Number(params.limit || 10), 1), 1000);
+  const results = await discoverFromPublicSearch({
     city,
+    state: params.state,
+    country: params.country,
+    scope: params.scope,
     category: params.category,
     limit,
+    excludeNames: params.excludeNames,
   });
-
-  if (!results.length) {
-    throw new Error(
-      `OpenStreetMap has no mapped ${params.category.toLowerCase()} businesses for ${city}. Try a nearby area or another category.`
-    );
-  }
-
-  return { results, resolvedLocation: `${city}, India` };
+  const state = params.state || "West Bengal";
+  const country = params.country || "India";
+  const resolvedLocation = params.scope === "state"
+    ? `${state}, ${country}`
+    : params.scope === "country"
+      ? country
+      : `${city}, ${state}, ${country}`;
+  return { results, resolvedLocation };
 }

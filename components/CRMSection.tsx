@@ -272,7 +272,7 @@ export function CRMSection({ leads, onLeadsUpdated }: CRMSectionProps) {
         <div className="flex flex-wrap items-center gap-1.5 text-xs text-zinc-400">
           {[
             "Daily 9 AM Trigger",
-            "OSM Discovery",
+            "Web Search",
             "Website Audit",
             "AI Scoring",
             "Score ≥50?",

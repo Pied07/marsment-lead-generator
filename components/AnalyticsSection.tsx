@@ -1,6 +1,7 @@
 "use client";
 
 import { Lead, OutreachRecord } from "@/lib/types";
+import { leadBelongsToTrack } from "@/lib/lead-tracks";
 import {
   BarChart3,
   IndianRupee,
@@ -21,9 +22,9 @@ export function AnalyticsSection({ leads, outreach }: AnalyticsSectionProps) {
   const warm = leads.filter((l) => l.priority === "warm").length;
   const cold = leads.filter((l) => l.priority === "cold").length;
 
-  const websiteLeads = leads.filter((l) => l.primaryTrack === "website");
+  const websiteLeads = leads.filter((l) => leadBelongsToTrack(l, "website"));
   const marketingLeads = leads.filter(
-    (l) => l.primaryTrack === "digital_marketing"
+    (l) => leadBelongsToTrack(l, "digital_marketing")
   );
 
   const contacted = leads.filter((l) =>

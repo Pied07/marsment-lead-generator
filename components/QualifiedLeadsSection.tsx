@@ -2,6 +2,8 @@
 
 import { useState } from "react";
 import { Lead, LeadPriority, LeadStatus, ServiceTrack } from "@/lib/types";
+import { googleMapsSearchUrl } from "@/lib/maps-url";
+import { leadBelongsToTrack } from "@/lib/lead-tracks";
 import {
   Check,
   Copy,
@@ -49,7 +51,7 @@ export function QualifiedLeadsSection({
   const [enrichMessage, setEnrichMessage] = useState<string | null>(null);
 
   const trackScoped = trackFilter
-    ? leads.filter((l) => l.primaryTrack === trackFilter)
+    ? leads.filter((l) => leadBelongsToTrack(l, trackFilter))
     : leads;
 
   const filtered = trackScoped
@@ -112,6 +114,7 @@ export function QualifiedLeadsSection({
       "Category",
       "City",
       "Address",
+      "Google Maps URL",
       "Phone",
       "Email",
       "Website",
@@ -130,6 +133,7 @@ export function QualifiedLeadsSection({
       l.category,
       l.city,
       l.address,
+      l.mapsUrl || googleMapsSearchUrl(l.name, l.city),
       l.phone || "",
       l.email || "",
       l.website || "",
@@ -303,12 +307,12 @@ export function QualifiedLeadsSection({
                   </span>
                   <span
                     className={`px-2 py-0.5 rounded-full text-[10px] font-semibold uppercase border ${
-                      lead.primaryTrack === "digital_marketing"
+                      (trackFilter || lead.primaryTrack) === "digital_marketing"
                         ? "bg-purple-500/15 text-purple-300 border-purple-500/30"
                         : "bg-blue-500/15 text-blue-300 border-blue-500/30"
                     }`}
                   >
-                    {lead.primaryTrack === "digital_marketing"
+                    {(trackFilter || lead.primaryTrack) === "digital_marketing"
                       ? "Digital Marketing"
                       : "Website"}
                   </span>
@@ -354,6 +358,14 @@ export function QualifiedLeadsSection({
                       {lead.address}
                     </span>
                   )}
+                  <a
+                    href={lead.mapsUrl || googleMapsSearchUrl(lead.name, lead.city)}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="flex items-center gap-1 text-sky-400 hover:underline"
+                  >
+                    <MapPin className="h-3.5 w-3.5" /> Google Maps
+                  </a>
                   {lead.email && (
                     <span className="flex items-center gap-1 text-emerald-400">
                       <Mail className="h-3.5 w-3.5" />

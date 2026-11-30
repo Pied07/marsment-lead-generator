@@ -5,11 +5,15 @@ import { generatePersonalizedPitch } from "@/lib/ai-pitch";
 import { readLeads, writeLeads } from "@/lib/storage";
 import { sendDailyLeadNotification } from "@/lib/mailer";
 import type { DiscoverySearchResult, Lead } from "@/lib/types";
+import { hideSearchPageLeads } from "@/lib/search-result-filter";
 
 export async function POST(request: Request) {
   try {
     const body = (await request.json()) as {
       city?: string;
+      state?: string;
+      country?: string;
+      scope?: "city" | "state" | "country" | "cascade";
       category?: string;
       limit?: number;
       autoProcess?: boolean;
@@ -17,14 +21,34 @@ export async function POST(request: Request) {
     };
 
     const city = body.city?.trim() || "Durgapur";
+    const state = body.state?.trim() || "West Bengal";
+    const country = body.country?.trim() || "India";
     const category = body.category?.trim() || "Coaching Institutes";
-    const limit = Math.min(Math.max(Number(body.limit || 10), 1), 25);
+    const limit = Math.min(Math.max(Number(body.limit || 10), 1), 1000);
     const autoProcess = body.autoProcess !== false;
 
-    const existingLeads = await readLeads();
+    const existingLeads = hideSearchPageLeads(await readLeads());
     let results: DiscoverySearchResult[];
-    let resolvedLocation = `${city}, India`;
-    const discovered = await discoverBusinesses({ city, category, limit });
+    let resolvedLocation = `${city}, ${state}, ${country}`;
+    const discovered = await discoverBusinesses({
+      city,
+      state,
+      country,
+      scope: body.scope,
+      category,
+      limit,
+      excludeNames: existingLeads
+        .filter((lead) => {
+          if (lead.category.toLowerCase() !== category.toLowerCase()) return false;
+          if (body.scope === "state") {
+            return lead.city.toLowerCase() === state.toLowerCase() || lead.address.toLowerCase().includes(state.toLowerCase());
+          }
+          if (body.scope === "country") return lead.city.toLowerCase() === country.toLowerCase();
+          if (body.scope === "city") return lead.city.toLowerCase() === city.toLowerCase();
+          return true;
+        })
+        .map((lead) => lead.name),
+    });
     results = discovered.results;
     resolvedLocation = discovered.resolvedLocation;
 
@@ -149,7 +173,7 @@ export async function POST(request: Request) {
         phone: publicPhone,
         email: publicEmail,
         website: enrichedItem.website,
-        source: "openstreetmap",
+        source: "web_search",
         osmId: item.osmId,
         score,
         websiteScore,
@@ -165,7 +189,7 @@ export async function POST(request: Request) {
         pitchSource: pitch.source,
         crmStage: score >= 50 ? "qualified" : "new",
         dealValue: score >= 80 ? 22000 : score >= 50 ? 15000 : 10000,
-        notes: `Discovered from OpenStreetMap for ${resolvedLocation.split(",")[0]}.`,
+        notes: `Discovered from public search pages for ${resolvedLocation.split(",")[0]}.`,
         followUpDate: null,
         optedOut: false,
         createdAt: now,

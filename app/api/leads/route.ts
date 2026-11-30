@@ -1,9 +1,10 @@
 import { NextResponse } from "next/server";
 import { readLeads, upsertLead, writeLeads } from "@/lib/storage";
 import { Lead } from "@/lib/types";
+import { hideSearchPageLeads } from "@/lib/search-result-filter";
 
 export async function GET() {
-  const leads = await readLeads();
+  const leads = hideSearchPageLeads(await readLeads());
   return NextResponse.json({ leads });
 }
 

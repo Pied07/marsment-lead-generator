@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { DISCOVERY_CATEGORIES } from "@/lib/categories";
+import { googleMapsSearchUrl } from "@/lib/maps-url";
 import { DiscoverySearchResult, Lead } from "@/lib/types";
 import {
   CheckCircle2,
@@ -23,6 +24,9 @@ export function LeadFinderSection({
   onLeadsUpdated,
 }: LeadFinderSectionProps) {
   const [city, setCity] = useState("Durgapur");
+  const [stateName, setStateName] = useState("West Bengal");
+  const [country, setCountry] = useState("India");
+  const [locationScope, setLocationScope] = useState<"city" | "state" | "country">("city");
   const [category, setCategory] = useState(DISCOVERY_CATEGORIES[0]);
   const [limit, setLimit] = useState(10);
   const [notifyEmail, setNotifyEmail] = useState(false);
@@ -51,6 +55,9 @@ export function LeadFinderSection({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           city,
+          state: stateName,
+          country,
+          scope: locationScope,
           category,
           limit,
           autoProcess: true,
@@ -67,7 +74,8 @@ export function LeadFinderSection({
         onLeadsUpdated(data.leads);
       }
 
-      let msg = `OpenStreetMap found ${data.results?.length || 0} businesses in ${city}. Saved ${
+      const searchedLocation = locationScope === "city" ? city : locationScope === "state" ? stateName : country;
+      let msg = `Search pages found ${data.results?.length || 0} businesses in ${searchedLocation}. Saved ${
         data.savedCount || 0
       } new audited & scored leads.`;
       if (data.notificationResult) {
@@ -186,8 +194,8 @@ export function LeadFinderSection({
       <div>
         <h2 className="text-xl font-bold text-white">Lead Finder</h2>
         <p className="text-sm text-zinc-400 mt-0.5">
-          Find nearby OpenStreetMap business records, collect their listed
-          websites and public contact details, then audit and score each lead.
+          Search public web pages for nearby businesses, collect listed websites
+          and public contact details, then audit and score each lead.
         </p>
       </div>
 
@@ -198,8 +206,9 @@ export function LeadFinderSection({
       >
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
           <div>
+            {locationScope === "city" && <>
             <label className="block text-xs font-medium text-zinc-400 mb-1.5">
-              Target City
+              City
             </label>
             <input
               type="text"
@@ -225,6 +234,37 @@ export function LeadFinderSection({
                 </button>
               ))}
             </div>
+            </>}
+            <label className="block text-[11px] text-zinc-500 mt-2 mb-1">Search scope</label>
+            <select
+              value={locationScope}
+              onChange={(e) => setLocationScope(e.target.value as typeof locationScope)}
+              className="w-full rounded-lg border border-zinc-700 bg-zinc-950 px-2.5 py-1.5 text-xs text-white focus:border-orange-500 focus:outline-none"
+            >
+              <option value="city">City only</option>
+              <option value="state">State only</option>
+              <option value="country">Country only</option>
+            </select>
+            {locationScope === "state" && <label className="block text-[11px] text-zinc-500 mt-2">
+                State
+                <input
+                  type="text"
+                  value={stateName}
+                  onChange={(e) => setStateName(e.target.value)}
+                  placeholder="State"
+                  className="mt-1 w-full min-w-0 rounded-lg border border-zinc-700 bg-zinc-950 px-2.5 py-1.5 text-xs text-white focus:border-orange-500 focus:outline-none"
+                />
+              </label>}
+            {locationScope === "country" && <label className="block text-[11px] text-zinc-500 mt-2">
+                Country
+                <input
+                  type="text"
+                  value={country}
+                  onChange={(e) => setCountry(e.target.value)}
+                  placeholder="Country"
+                  className="mt-1 w-full min-w-0 rounded-lg border border-zinc-700 bg-zinc-950 px-2.5 py-1.5 text-xs text-white focus:border-orange-500 focus:outline-none"
+                />
+              </label>}
           </div>
 
           <div>
@@ -246,16 +286,19 @@ export function LeadFinderSection({
 
           <div>
             <label className="block text-xs font-medium text-zinc-400 mb-1.5">
-              Max Results (1–25)
+              Maximum results (up to 1000 per lead type)
             </label>
             <input
               type="number"
               min={1}
-              max={25}
+              max={1000}
               value={limit}
               onChange={(e) => setLimit(Number(e.target.value))}
               className="w-full rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm text-white focus:border-orange-500 focus:outline-none"
             />
+            <p className="mt-1 text-[11px] text-zinc-500">
+              The search engines may return fewer verified businesses than this maximum.
+            </p>
             <label className="flex items-center gap-2 mt-2.5 text-xs text-zinc-400 cursor-pointer">
               <input
                 type="checkbox"
@@ -310,7 +353,7 @@ export function LeadFinderSection({
       {discovered.length > 0 && (
         <div className="rounded-xl border border-zinc-800 bg-[#0e1320] p-5">
           <h3 className="text-sm font-semibold text-white mb-3">
-            Latest OpenStreetMap Discovery ({discovered.length})
+            Latest Business Discovery ({discovered.length})
           </h3>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
             {discovered.map((item) => (
@@ -325,16 +368,24 @@ export function LeadFinderSection({
                   <MapPin className="h-3 w-3 text-orange-400" />
                   {item.address}
                 </div>
+                <a
+                  href={item.mapsUrl || googleMapsSearchUrl(item.name, item.city)}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-1 text-sky-400 hover:underline"
+                >
+                  <MapPin className="h-3 w-3" /> Google Maps
+                </a>
                 <div className="text-zinc-400 flex items-center gap-1">
                   <Globe className="h-3 w-3 text-zinc-500" />
                   {item.website ? (
                     <a href={item.website} target="_blank" rel="noreferrer" className="text-sky-400 hover:underline">
                       {item.website}
                     </a>
-                  ) : "No website listed in OpenStreetMap"}
+                  ) : "No website found in search results"}
                 </div>
-                <div className="text-zinc-400">Phone: {item.phone || "Not listed in OpenStreetMap or website"}</div>
-                <div className="text-zinc-400">Email: {item.email || "Not listed in OpenStreetMap or website"}</div>
+                <div className="text-zinc-400">Phone: {item.phone || "Not listed in search results or website"}</div>
+                <div className="text-zinc-400">Email: {item.email || "Not listed in search results or website"}</div>
               </div>
             ))}
           </div>
@@ -352,7 +403,7 @@ export function LeadFinderSection({
               Add Business Manually (with Auto-Audit)
             </h3>
             <p className="text-xs text-zinc-500">
-              Add a specific local business from OpenStreetMap or a directory to
+              Add a specific local business from Google Maps or a directory to
               audit and score it immediately.
             </p>
           </div>

@@ -14,6 +14,7 @@ import { CRMSection } from "@/components/CRMSection";
 import { AnalyticsSection } from "@/components/AnalyticsSection";
 import { SettingsSection } from "@/components/SettingsSection";
 import { Download, Loader2, Power } from "lucide-react";
+import { leadBelongsToTrack } from "@/lib/lead-tracks";
 
 export default function Dashboard() {
   const [activeTab, setActiveTab] = useState<DashboardTab>("overview");
@@ -103,10 +104,10 @@ export default function Dashboard() {
   }, []);
 
   const websiteLeadsCount = leads.filter(
-    (l) => l.primaryTrack === "website"
+    (l) => leadBelongsToTrack(l, "website")
   ).length;
   const marketingLeadsCount = leads.filter(
-    (l) => l.primaryTrack === "digital_marketing"
+    (l) => leadBelongsToTrack(l, "digital_marketing")
   ).length;
   const pendingOutreachCount = outreach.filter(
     (o) => o.status === "pending_approval"

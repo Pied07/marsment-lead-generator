@@ -9,7 +9,7 @@
 
 MARSMENT LEAD GENERATOR is a 100% free internal business development tool for MarsMent that:
 
-1. **Discovers** local businesses from OpenStreetMap's public map data
+1. **Discovers** local businesses from public Google, Bing, and other search result pages
 2. **Audits** their websites for SSL, mobile responsiveness, enquiry forms, SEO, load time
 3. **Scores** each lead out of 100 using the MarsMent qualification rubric
 4. **Generates** personalized sales pitches (via local Ollama AI or intelligent heuristics)
@@ -41,7 +41,7 @@ MARSMENT LEAD GENERATOR is a 100% free internal business development tool for Ma
 | Component | Technology | Cost |
 |-----------|------------|------|
 | Dashboard | Next.js 16 | Free |
-| Business Discovery | OpenStreetMap Overpass (public, no API key) | Free |
+| Business Discovery | Public search page scraping | Free |
 | Website Auditing | Node.js fetch + cheerio | Free |
 | AI Pitch Generation | Ollama (local LLMs) + heuristics | Free |
 | Data Storage | Local JSON (`DATA_DIR`) | Free |
@@ -104,7 +104,7 @@ Open [http://localhost:3000](http://localhost:3000)
 | Section | Function |
 |---------|----------|
 | **Overview** | Total leads, qualified count, conversions, pipeline value |
-| **Lead Finder** | Find OpenStreetMap businesses by city & category |
+| **Lead Finder** | Scrape public search results by city & category |
 | **AI Website Auditor** | Inspect any website URL for technical & conversion issues |
 | **Qualified Leads** | View all scored leads filterable by Hot / Warm / Cold |
 | **AI Sales Assistant** | Generate & edit personalized outreach messages |
@@ -148,7 +148,7 @@ If Ollama is offline, the system automatically falls back to the built-in intell
 
 ## Compliance & Ethics
 
-- Only public OpenStreetMap tags and business website content are collected
+- Only public search results and business website content are collected
 - Never sends outreach without your manual approval
 - Every email includes an opt-out link (`/api/outreach/opt-out`)
 - Respects Indian IT Act, TRAI regulations, and anti-spam best practices
