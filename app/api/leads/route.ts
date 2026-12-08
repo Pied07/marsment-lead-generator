@@ -68,13 +68,26 @@ export async function PATCH(request: Request) {
 }
 
 export async function DELETE(request: Request) {
-  const { searchParams } = new URL(request.url);
-  const id = searchParams.get("id");
-  if (!id) {
-    return NextResponse.json({ error: "Lead id is required." }, { status: 400 });
+  try {
+    const { searchParams } = new URL(request.url);
+    if (searchParams.get("all") === "true") {
+      const leads = await readLeads();
+      await writeLeads([]);
+      return NextResponse.json({ leads: [], deletedCount: leads.length });
+    }
+
+    const id = searchParams.get("id");
+    if (!id) {
+      return NextResponse.json({ error: "Lead id or all=true is required." }, { status: 400 });
+    }
+    const leads = await readLeads();
+    const filtered = leads.filter((l) => l.id !== id);
+    await writeLeads(filtered);
+    return NextResponse.json({ leads: hideSearchPageLeads(filtered) });
+  } catch (err) {
+    return NextResponse.json(
+      { error: err instanceof Error ? err.message : "Failed to delete leads." },
+      { status: 503 }
+    );
   }
-  const leads = await readLeads();
-  const filtered = leads.filter((l) => l.id !== id);
-  await writeLeads(filtered);
-  return NextResponse.json({ leads: filtered });
 }

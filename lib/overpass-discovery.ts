@@ -39,7 +39,13 @@ export async function discoverFromOverpass(params: {
       ? params.country?.trim() || "India"
       : params.city.trim();
   const areaName = escapeOverpass(location);
-  const filters = CATEGORY_FILTERS[params.category] || ['["name"]'];
+  const mappedCategory = Object.keys(CATEGORY_FILTERS).find(
+    (name) => name.toLowerCase() === params.category.trim().toLowerCase(),
+  );
+  // For arbitrary user-entered queries, rely on web search instead of
+  // returning every named OSM object as an unrelated category match.
+  if (!mappedCategory) return [];
+  const filters = CATEGORY_FILTERS[mappedCategory];
   const blocks = filters.map((filter) => `nwr(area.searchArea)${filter};`).join("");
   const query = `[out:json][timeout:40];area["name"="${areaName}"]->.searchArea;(${blocks});out center ${Math.min(params.limit * 2, 2000)};`;
 

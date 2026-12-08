@@ -49,6 +49,8 @@ export function QualifiedLeadsSection({
   const [copiedSheet, setCopiedSheet] = useState(false);
   const [enriching, setEnriching] = useState(false);
   const [enrichMessage, setEnrichMessage] = useState<string | null>(null);
+  const [deletingAll, setDeletingAll] = useState(false);
+  const [deleteAllMessage, setDeleteAllMessage] = useState<string | null>(null);
 
   const trackScoped = trackFilter
     ? leads.filter((l) => leadBelongsToTrack(l, trackFilter))
@@ -84,6 +86,23 @@ export function QualifiedLeadsSection({
     });
     const data = await res.json();
     if (res.ok && data.leads) onLeadsUpdated(data.leads);
+  }
+
+  async function handleDeleteAll() {
+    if (!window.confirm("Delete every lead saved in the database? This cannot be undone. Outreach history will be kept.")) return;
+    setDeletingAll(true);
+    setDeleteAllMessage(null);
+    try {
+      const response = await fetch("/api/leads?all=true", { method: "DELETE" });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Failed to delete leads.");
+      onLeadsUpdated(data.leads || []);
+      setDeleteAllMessage(`Deleted ${data.deletedCount || 0} leads. Outreach history was kept.`);
+    } catch (error) {
+      setDeleteAllMessage(error instanceof Error ? error.message : "Failed to delete leads.");
+    } finally {
+      setDeletingAll(false);
+    }
   }
 
   async function handleFindMissingWebsites() {
@@ -181,6 +200,17 @@ export function QualifiedLeadsSection({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          {!trackFilter && (
+            <button
+              type="button"
+              onClick={handleDeleteAll}
+              disabled={deletingAll}
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-red-500/40 bg-red-500/10 hover:bg-red-500/20 text-xs font-medium text-red-200 disabled:opacity-60"
+            >
+              {deletingAll ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Trash2 className="h-3.5 w-3.5" />}
+              {deletingAll ? "Deleting leads..." : "Delete All Leads"}
+            </button>
+          )}
           {trackScoped.some((lead) => !lead.website?.trim()) && (
             <button
               type="button"
@@ -223,6 +253,12 @@ export function QualifiedLeadsSection({
       {enrichMessage && (
         <div className="rounded-lg border border-zinc-800 bg-[#0e1320] px-3 py-2 text-xs text-zinc-300">
           {enrichMessage}
+        </div>
+      )}
+
+      {deleteAllMessage && (
+        <div role="status" className="rounded-lg border border-zinc-800 bg-[#0e1320] px-3 py-2 text-xs text-zinc-300">
+          {deleteAllMessage}
         </div>
       )}
 

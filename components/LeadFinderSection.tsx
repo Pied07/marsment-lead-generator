@@ -1,7 +1,6 @@
 "use client";
 
 import { useState } from "react";
-import { DISCOVERY_CATEGORIES } from "@/lib/categories";
 import { googleMapsSearchUrl } from "@/lib/maps-url";
 import { DiscoverySearchResult, Lead } from "@/lib/types";
 import {
@@ -27,8 +26,8 @@ export function LeadFinderSection({
   const [stateName, setStateName] = useState("West Bengal");
   const [country, setCountry] = useState("India");
   const [locationScope, setLocationScope] = useState<"city" | "state" | "country">("city");
-  const [category, setCategory] = useState(DISCOVERY_CATEGORIES[0]);
-  const [limit, setLimit] = useState(10);
+  const [category, setCategory] = useState("Coaching Institutes");
+  const [limit, setLimit] = useState(100);
   const [notifyEmail, setNotifyEmail] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -271,17 +270,15 @@ export function LeadFinderSection({
             <label className="block text-xs font-medium text-zinc-400 mb-1.5">
               Business Category
             </label>
-            <select
+            <input
+              type="text"
               value={category}
               onChange={(e) => setCategory(e.target.value)}
+              placeholder="e.g. coaching centres, dental clinics"
+              maxLength={80}
+              required
               className="w-full rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm text-white focus:border-orange-500 focus:outline-none"
-            >
-              {DISCOVERY_CATEGORIES.map((cat) => (
-                <option key={cat} value={cat}>
-                  {cat}
-                </option>
-              ))}
-            </select>
+            />
           </div>
 
           <div>
@@ -297,7 +294,7 @@ export function LeadFinderSection({
               className="w-full rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm text-white focus:border-orange-500 focus:outline-none"
             />
             <p className="mt-1 text-[11px] text-zinc-500">
-              Searches OpenStreetMap and public web results. Results depend on local map coverage and may be fewer than this maximum.
+              Searches your exact phrase and location first; retries common spelling corrections if needed. Starts at 100 per lead type.
             </p>
             <p className="text-[10px] text-zinc-600">
               Map data © <a className="underline hover:text-zinc-400" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap contributors</a>

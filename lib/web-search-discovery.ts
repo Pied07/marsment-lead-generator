@@ -1,6 +1,6 @@
 import * as cheerio from "cheerio";
 import type { DiscoverySearchResult } from "./types";
-import { isCategorySearchPageTitle } from "./search-result-filter";
+import { correctSearchQueryTypos, isCategorySearchPageTitle, matchesSearchQuery } from "./search-result-filter";
 
 interface Candidate {
   title: string;
@@ -34,28 +34,14 @@ const state: SearchState =
 const BLOCKED_HOSTS = [
   "facebook.com", "instagram.com", "linkedin.com", "youtube.com", "x.com",
   "justdial.com", "sulekha.com", "shiksha.com", "careers360.com",
-  "schoolmykids.com", "mappls.com", "wikipedia.org", "wikidata.org",
+  "schoolmykids.com", "mappls.com", "5bestincity.com", "wikipedia.org", "wikidata.org",
   "google.com", "google.co.in", "bing.com", "duckduckgo.com",
   "search.yahoo.com", "search.brave.com",
 ];
-const QUERY_SCOPED_LOCATION_MARKER = "__query_scoped_location__";
-
-const CATEGORY_SEARCHES: Record<string, { query: string; terms: string[] }> = {
-  "Coaching Institutes": {
-    query: "coaching institutes",
-    terms: ["school", "college", "institute", "institution", "academy", "vidyalaya", "polytechnic", "nursing", "coaching", "university", "management", "education", "training"],
-  },
-  "Clinics & Healthcare": { query: "clinics hospitals doctors", terms: ["clinic", "hospital", "healthcare", "medical", "doctor", "dentist"] },
-  "Restaurants & Cafes": { query: "restaurants cafes", terms: ["restaurant", "cafe", "food", "dining"] },
-  "Gyms & Fitness": { query: "gyms fitness centers", terms: ["gym", "fitness", "sports", "training"] },
-  "Salons & Beauty": { query: "salons beauty parlours", terms: ["salon", "beauty", "hair", "spa"] },
-  "Real Estate & Agencies": { query: "real estate agencies", terms: ["real estate", "property", "estate", "realtor"] },
-  "Hotels & Hospitality": { query: "hotels guest houses", terms: ["hotel", "resort", "guest house", "hospitality"] },
-  "Local Retail & Stores": { query: "local shops retail stores", terms: ["store", "shop", "retail", "market"] },
-};
 
 const SEARCH_PAGES = [
   { name: "Google", base: "https://www.google.com", url: (q: string, page: number) => `https://www.google.com/search?hl=en&gl=in&num=30&start=${page * 30}&q=${encodeURIComponent(q)}`, parse: parseGoogle },
+  { name: "Google Maps", base: "https://www.google.com", url: (q: string, page: number) => `https://www.google.com/search?hl=en&gl=in&tbm=lcl&num=30&start=${page * 30}&q=${encodeURIComponent(q)}`, parse: parseGoogle },
   { name: "Bing", base: "https://www.bing.com", url: (q: string, page: number) => `https://www.bing.com/search?q=${encodeURIComponent(q)}&count=30&first=${page * 30 + 1}`, parse: parseBing },
   { name: "DuckDuckGo", base: "https://html.duckduckgo.com", url: (q: string, page: number) => `https://html.duckduckgo.com/html/?q=${encodeURIComponent(q)}&s=${page * 30}`, parse: parseDuckDuckGo },
   { name: "Brave Search", base: "https://search.brave.com", url: (q: string, page: number) => `https://search.brave.com/search?q=${encodeURIComponent(q)}&offset=${page}`, parse: parseBrave },
@@ -98,22 +84,18 @@ function cleanTitle(title: string): string {
     .trim();
 }
 
-function isLocalBusiness(title: string, snippet: string, city: string, terms: string[]): boolean {
+function isLocalBusiness(title: string, snippet: string, location: string, query: string): boolean {
   const name = normalize(cleanTitle(title));
   const content = normalize(`${title} ${snippet}`);
-  const cityName = normalize(city);
+  const requiredLocation = normalize(location);
   // Search phrases and category landing pages are not individual businesses.
   // These were previously being shown as leads (e.g. "Top Coaching Institutes in Durgapur").
   if (isCategorySearchPageTitle(cleanTitle(title))) return false;
   if (/^(?:contact|about|home|admissions|courses|fees|reviews)\b/i.test(cleanTitle(title))) return false;
   if (name.length < 4) return false;
-  const requireLocationMention = !terms.includes(QUERY_SCOPED_LOCATION_MARKER);
-  // City searches need an explicit city mention. State/country queries are
-  // already scoped by the search phrase, but their snippets often omit it.
-  if (requireLocationMention && (!cityName || !content.includes(cityName))) return false;
-  return terms
-    .filter((term) => term !== QUERY_SCOPED_LOCATION_MARKER)
-    .some((term) => content.includes(normalize(term)));
+  // The result itself must contain the selected location and enough category
+  // terms to establish relevance; matching the query rank alone is not enough.
+  return Boolean(requiredLocation && content.includes(requiredLocation) && matchesSearchQuery(content, query));
 }
 
 function detailsFromSnippet(snippet: string, city: string) {
@@ -127,31 +109,32 @@ function detailsFromSnippet(snippet: string, city: string) {
   return { email, phone, address };
 }
 
-function candidate(title: string, href: string, snippet: string, base: string, city: string, terms: string[]): Candidate | null {
+function candidate(title: string, href: string, snippet: string, base: string, city: string, query: string): Candidate | null {
   const clean = cleanTitle(title);
   const url = unwrapUrl(href, base);
   const text = snippet.replace(/\s+/g, " ").trim().slice(0, 1200);
-  if (!clean || !isLocalBusiness(clean, text, city, terms)) return null;
+  if (!clean || !isLocalBusiness(clean, text, city, query)) return null;
   // Organic links must point to a real external page. A Maps place card may
   // have no website, but its Maps URL is added separately by parseGoogle.
-  if (!url && !/\/maps\/place\//i.test(href)) return null;
+  const isMapsPlace = /\/maps\/place\//i.test(href) || /\/maps\?(?:.*&)?(?:cid|ftid)=/i.test(href);
+  if (!url && !isMapsPlace) return null;
   return { title: clean, url, snippet: text, ...detailsFromSnippet(text, city) };
 }
 
-function parseGoogle(html: string, city: string, terms: string[]): Candidate[] {
+function parseGoogle(html: string, city: string, query: string): Candidate[] {
   const $ = cheerio.load(html);
   const found: Candidate[] = [];
   $("h3").each((_, heading) => {
     const link = $(heading).closest("a[href]");
     if (!link.length) return;
     const card = link.closest(".MjjYud, .tF2Cxc, .g");
-    const item = candidate($(heading).text(), link.attr("href") || "", card.text() || link.parent().parent().text(), "https://www.google.com", city, terms);
+    const item = candidate($(heading).text(), link.attr("href") || "", card.text() || link.parent().parent().text(), "https://www.google.com", city, query);
     if (item) found.push(item);
   });
-  $('a[href*="/maps/place/"]').each((_, element) => {
+  $('a[href*="/maps/place/"], a[href*="/maps?cid="], a[href*="/maps?ftid="]').each((_, element) => {
     const link = $(element);
     const card = link.closest(".VkpGBb, .rllt__details, [data-cid]");
-    const item = candidate(link.attr("aria-label") || link.text(), link.attr("href") || "", card.text() || link.parent().parent().text(), "https://www.google.com", city, terms);
+    const item = candidate(link.attr("aria-label") || link.text(), link.attr("href") || "", card.text() || link.parent().parent().text(), "https://www.google.com", city, query);
     if (!item) return;
     let website: string | null = null;
     card.find("a[href]").each((__, child) => {
@@ -169,86 +152,125 @@ function parseGoogle(html: string, city: string, terms: string[]): Candidate[] {
   return found;
 }
 
-function parseBing(html: string, city: string, terms: string[]): Candidate[] {
+function parseBing(html: string, city: string, query: string): Candidate[] {
   const $ = cheerio.load(html);
   const found: Candidate[] = [];
   $("li.b_algo").each((_, element) => {
     const card = $(element);
     const link = card.find("h2 a").first();
-    const item = candidate(link.text(), link.attr("href") || "", card.find(".b_caption").text() || card.text(), "https://www.bing.com", city, terms);
+    const item = candidate(link.text(), link.attr("href") || "", card.find(".b_caption").text() || card.text(), "https://www.bing.com", city, query);
     if (item) found.push(item);
   });
   return found;
 }
 
-function parseDuckDuckGo(html: string, city: string, terms: string[]): Candidate[] {
+function parseDuckDuckGo(html: string, city: string, query: string): Candidate[] {
   const $ = cheerio.load(html);
   const found: Candidate[] = [];
   $(".result").each((_, element) => {
     const card = $(element);
     const link = card.find("a.result__a").first();
-    const item = candidate(link.text(), link.attr("href") || "", card.find(".result__snippet").text(), "https://html.duckduckgo.com", city, terms);
+    const item = candidate(link.text(), link.attr("href") || "", card.find(".result__snippet").text(), "https://html.duckduckgo.com", city, query);
     if (item) found.push(item);
   });
   return found;
 }
 
-function parseBrave(html: string, city: string, terms: string[]): Candidate[] {
+function parseBrave(html: string, city: string, query: string): Candidate[] {
   const $ = cheerio.load(html);
   const found: Candidate[] = [];
   $("a.result-header, .snippet-title a").each((_, element) => {
     const link = $(element);
     const card = link.closest(".snippet, .result");
-    const item = candidate(link.text(), link.attr("href") || "", card.text(), "https://search.brave.com", city, terms);
+    const item = candidate(link.text(), link.attr("href") || "", card.text(), "https://search.brave.com", city, query);
     if (item) found.push(item);
   });
   return found;
 }
 
-function parseYahoo(html: string, city: string, terms: string[]): Candidate[] {
+function parseYahoo(html: string, city: string, query: string): Candidate[] {
   const $ = cheerio.load(html);
   const found: Candidate[] = [];
   $(".algo h3 a, h3 a").each((_, element) => {
     const link = $(element);
-    const item = candidate(link.text(), link.attr("href") || "", link.closest(".algo").text(), "https://search.yahoo.com", city, terms);
+    const item = candidate(link.text(), link.attr("href") || "", link.closest(".algo").text(), "https://search.yahoo.com", city, query);
     if (item) found.push(item);
   });
   return found;
 }
 
-async function searchPage(engine: typeof SEARCH_PAGES[number], query: string, page: number, city: string, terms: string[]): Promise<Candidate[]> {
+async function searchPage(engine: typeof SEARCH_PAGES[number], query: string, page: number, city: string): Promise<Candidate[]> {
+  const throttleKey = new URL(engine.base).hostname;
   const now = Date.now();
-  if ((state.blockedUntil.get(engine.name) || 0) > now) return [];
-  const slot = Math.max(now, state.nextRequestAt.get(engine.name) || 0);
-  state.nextRequestAt.set(engine.name, slot + 1200);
+  if ((state.blockedUntil.get(throttleKey) || 0) > now) {
+    throw new Error(`${engine.name} is temporarily cooling down after a rate limit or block.`);
+  }
+  const slot = Math.max(now, state.nextRequestAt.get(throttleKey) || 0);
+  state.nextRequestAt.set(throttleKey, slot + 1200);
   if (slot > now) await new Promise((resolve) => setTimeout(resolve, slot - now));
 
-  const response = await fetch(engine.url(query, page), {
-    signal: AbortSignal.timeout(8000),
-    headers: {
-      "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/142 Safari/537.36",
-      "Accept-Language": "en-IN,en;q=0.9",
-      Accept: "text/html,application/xhtml+xml",
-    },
-    cache: "no-store",
-  });
+  let response: Response;
+  try {
+    response = await fetch(engine.url(query, page), {
+      signal: AbortSignal.timeout(8000),
+      headers: {
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/142 Safari/537.36",
+        "Accept-Language": "en-IN,en;q=0.9",
+        Accept: "text/html,application/xhtml+xml",
+      },
+      cache: "no-store",
+    });
+  } catch {
+    state.blockedUntil.set(throttleKey, Date.now() + 2 * 60 * 1000);
+    throw new Error(`${engine.name} search connection failed; it will be retried in two minutes.`);
+  }
   if (response.status === 429) {
     const seconds = Number(response.headers.get("retry-after")) || 15 * 60;
-    state.blockedUntil.set(engine.name, Date.now() + Math.min(Math.max(seconds, 60), 60 * 60) * 1000);
+    state.blockedUntil.set(throttleKey, Date.now() + Math.min(Math.max(seconds, 60), 60 * 60) * 1000);
     throw new Error(`${engine.name} rate-limited this search.`);
   }
   if (response.status === 403 || response.status >= 500) {
     const cooldownMs = response.status === 403 ? 10 * 60 * 1000 : 2 * 60 * 1000;
-    state.blockedUntil.set(engine.name, Date.now() + cooldownMs);
+    state.blockedUntil.set(throttleKey, Date.now() + cooldownMs);
     throw new Error(`${engine.name} temporarily unavailable (HTTP ${response.status}).`);
   }
   if (!response.ok) throw new Error(`${engine.name} returned HTTP ${response.status}.`);
   const html = await response.text();
-  if (/unusual traffic|recaptcha|before you continue|consent\.google\.com/i.test(html)) {
-    state.blockedUntil.set(engine.name, Date.now() + 10 * 60 * 1000);
+  if (/unusual traffic|recaptcha|before you continue|consent\.google\.com|\/httpservice\/retry\/enablejs|please click here if you are not redirected/i.test(html)) {
+    state.blockedUntil.set(throttleKey, Date.now() + 10 * 60 * 1000);
     throw new Error(`${engine.name} requires consent or is blocking automated page access.`);
   }
-  return engine.parse(html, city, terms);
+  return engine.parse(html, city, query);
+}
+
+async function searchBraveApi(query: string, page: number, city: string): Promise<{ results: Candidate[]; more: boolean }> {
+  const token = process.env.BRAVE_SEARCH_API_KEY?.trim();
+  if (!token) return { results: [], more: false };
+  const url = new URL("https://api.search.brave.com/res/v1/web/search");
+  url.searchParams.set("q", query);
+  url.searchParams.set("count", "20");
+  url.searchParams.set("offset", String(page));
+  url.searchParams.set("country", "IN");
+  url.searchParams.set("search_lang", "en");
+  const response = await fetch(url, {
+    headers: { "X-Subscription-Token": token, Accept: "application/json" },
+    signal: AbortSignal.timeout(12000),
+    cache: "no-store",
+  });
+  if (!response.ok) {
+    const detail = (await response.text()).slice(0, 300);
+    throw new Error(`Brave Search API returned HTTP ${response.status}${detail ? `: ${detail}` : ""}.`);
+  }
+  const payload = await response.json() as {
+    web?: { results?: Array<{ title?: string; url?: string; description?: string }> };
+    query?: { more_results_available?: boolean };
+  };
+  const results = (payload.web?.results || []).flatMap((item) => {
+    if (!item.title || !item.url) return [];
+    const result = candidate(item.title, item.url, item.description || "", "https://api.search.brave.com", city, query);
+    return result ? [result] : [];
+  });
+  return { results, more: payload.query?.more_results_available === true };
 }
 
 export async function discoverFromPublicSearch(params: {
@@ -263,47 +285,52 @@ export async function discoverFromPublicSearch(params: {
   const city = params.city.trim();
   const stateName = params.state?.trim() || "West Bengal";
   const country = params.country?.trim() || "India";
-  const categorySearch = CATEGORY_SEARCHES[params.category] || { query: params.category, terms: [params.category] };
   const limit = Math.min(Math.max(params.limit, 1), 1000);
   const excluded = new Set((params.excludeNames || []).map(normalize));
   const errors = new Map<string, string>();
   const candidates: Candidate[] = [];
   const maxPagesPerEngine = 10;
   const allSearchLevels = [
-    { location: city, query: `${categorySearch.query} ${city} ${stateName} ${country}`, requireLocationMention: true },
-    { location: stateName, query: `${categorySearch.query} ${stateName} ${country}`, requireLocationMention: false },
-    { location: country, query: `${categorySearch.query} ${country}`, requireLocationMention: false },
+    { location: city, query: `${params.category} ${city} ${stateName} ${country}` },
+    { location: stateName, query: `${params.category} ${stateName} ${country}` },
+    { location: country, query: `${params.category} ${country}` },
   ];
   const selectedScope = params.scope || "cascade";
   const searchLevels = (selectedScope === "cascade"
     ? allSearchLevels
     : [allSearchLevels[{ city: 0, state: 1, country: 2 }[selectedScope]]]
   ).filter((level, index, all) => all.findIndex((other) => normalize(other.location) === normalize(level.location)) === index);
-  const enoughNewCandidates = () => {
-    const unique = new Set(candidates
-      .map((item) => normalize(cleanTitle(item.title)))
-      .filter((name) => name && !excluded.has(name)));
-    return unique.size >= limit * 2;
-  };
+  const enoughNewCandidates = () => new Set(candidates
+    .map((item) => normalize(cleanTitle(item.title)))
+    .filter((name) => name && !excluded.has(name))).size >= limit * 2;
   const searchLocation = searchLevels[0]?.location || city;
 
-  const queryVariants = (base: string) => {
-    if (normalize(params.category) !== normalize("Coaching Institutes")) return [base];
-    return ["coaching institutes", "coaching centres", "coaching classes tutorials"]
-      .map((terms) => `${terms} ${base.replace(/^coaching institutes\s*/i, "")}`);
-  };
+  const correctedCategory = correctSearchQueryTypos(params.category);
+  const queryVariants = (base: string) => correctedCategory === params.category
+    ? [base]
+    : [base, `${correctedCategory}${base.slice(params.category.length)}`];
 
-  // Expand in order: selected city, state, then country. Wider searches are
-  // used only if the more specific location has not filled the requested cap.
+  // Search the typed phrase first, then retry common spelling corrections.
+  // Results still need location and category evidence in their own text.
   for (const level of searchLevels) {
     if (enoughNewCandidates()) break;
     for (const query of queryVariants(level.query)) {
+      if (process.env.BRAVE_SEARCH_API_KEY?.trim()) {
+        for (let page = 0; page < maxPagesPerEngine && !enoughNewCandidates(); page++) {
+          try {
+            const response = await searchBraveApi(query, page, level.location);
+            candidates.push(...response.results.map((item) => ({ ...item, location: level.location })));
+            if (!response.more) break;
+          } catch (error) {
+            errors.set("Brave Search API", error instanceof Error ? error.message : "Brave Search API failed");
+            break;
+          }
+        }
+      }
+      if (enoughNewCandidates()) break;
       for (let page = 0; page < maxPagesPerEngine && !enoughNewCandidates(); page++) {
-        const terms = level.requireLocationMention
-          ? categorySearch.terms
-          : [...categorySearch.terms, QUERY_SCOPED_LOCATION_MARKER];
         const pageResults = await Promise.allSettled(
-          SEARCH_PAGES.map((engine) => searchPage(engine, query, page, level.location, terms)),
+          SEARCH_PAGES.map((engine) => searchPage(engine, query, page, level.location)),
         );
         for (const [index, outcome] of pageResults.entries()) {
           if (outcome.status === "fulfilled") {
@@ -343,15 +370,19 @@ export async function discoverFromPublicSearch(params: {
       email: item.email,
       website: item.url,
       mapsUrl: item.mapsUrl || `https://www.google.com/maps/search/${encodeURIComponent(`${businessName} ${city}`)}`,
+      sourceSnippet: item.snippet,
     });
     if (results.length >= limit * 2) break;
   }
 
   if (!results.length) {
+    const apiSetup = process.env.BRAVE_SEARCH_API_KEY?.trim()
+      ? ""
+      : " Add BRAVE_SEARCH_API_KEY to .env.local to use structured search results; the public HTML search pages are blocking automated requests.";
     if (excluded.size) {
-      throw new Error(`No additional ${params.category.toLowerCase()} businesses were found in ${searchLocation}; the available search results were already in your leads.`);
+      throw new Error(`Search pages returned no verifiable new ${params.category.toLowerCase()} businesses in ${searchLocation}; this does not confirm that none exist.${apiSetup}`);
     }
-    throw new Error(`Search pages returned no matching ${params.category.toLowerCase()} businesses in ${searchLocation}.`);
+    throw new Error(`Search pages returned no verifiable ${params.category.toLowerCase()} businesses in ${searchLocation}; this does not confirm that none exist. The search engines may have blocked or changed the result pages.${apiSetup}`);
   }
 
   return results;

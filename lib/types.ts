@@ -76,6 +76,7 @@ export interface Lead {
   email: string | null;
   website: string | null;
   mapsUrl?: string;
+  sourceSnippet?: string;
   source: "openstreetmap" | "manual" | "directory" | "google_search" | "web_search";
   osmId?: string;
   score: number;
@@ -123,6 +124,7 @@ export interface DiscoverySearchResult {
   email: string | null;
   website: string | null;
   mapsUrl?: string;
+  sourceSnippet?: string;
   lat?: number;
   lon?: number;
 }

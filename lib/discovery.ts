@@ -31,7 +31,8 @@ export async function discoverBusinesses(params: {
     discoverFromOverpass(searchParams),
     discoverFromPublicSearch(searchParams),
   ]);
-  const results = [...(osm.status === "fulfilled" ? osm.value : []), ...(web.status === "fulfilled" ? web.value : [])];
+  // Prefer organic business pages so a broad OSM response cannot crowd them out.
+  const results = [...(web.status === "fulfilled" ? web.value : []), ...(osm.status === "fulfilled" ? osm.value : [])];
   const unique = new Set<string>();
   const merged = results.filter((item) => {
     const key = item.name.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
@@ -40,12 +41,11 @@ export async function discoverBusinesses(params: {
     return true;
   }).slice(0, limit * 2);
   if (!merged.length) {
-    const reason = osm.status === "rejected"
-      ? (osm.reason instanceof Error ? osm.reason.message : "OpenStreetMap search failed")
-      : web.status === "rejected"
-        ? (web.reason instanceof Error ? web.reason.message : "Public web search failed")
-        : "No matching businesses were listed for this location.";
-    throw new Error(reason);
+    const failures = [
+      ...(web.status === "rejected" ? [`Web search: ${web.reason instanceof Error ? web.reason.message : "unavailable"}`] : []),
+      ...(osm.status === "rejected" ? [`OpenStreetMap: ${osm.reason instanceof Error ? osm.reason.message : "unavailable"}`] : []),
+    ];
+    throw new Error(`No matching businesses were found. ${failures.join("; ")}`.trim());
   }
   const state = params.state || "West Bengal";
   const country = params.country || "India";
