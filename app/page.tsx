@@ -23,6 +23,7 @@ export default function Dashboard() {
   const [config, setConfig] = useState<SystemConfigStatus | null>(null);
   const [settings, setSettings] = useState<AppSettings>(DEFAULT_SETTINGS);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [togglingCron, setTogglingCron] = useState(false);
 
   const [selectedPitchLeadId, setSelectedPitchLeadId] = useState<string>("");
@@ -39,6 +40,12 @@ export default function Dashboard() {
         fetch("/api/settings"),
       ]);
 
+      const failedResponse = [leadsRes, outreachRes, settingsRes].find((res) => !res.ok);
+      if (failedResponse) {
+        const body = await failedResponse.json().catch(() => ({}));
+        throw new Error(body.error || `Dashboard data request failed (${failedResponse.status}).`);
+      }
+
       const leadsData = await leadsRes.json();
       const outreachData = await outreachRes.json();
       const configData = await configRes.json();
@@ -48,6 +55,9 @@ export default function Dashboard() {
       if (outreachData.records) setOutreach(outreachData.records);
       setConfig(configData);
       if (settingsData.cron) setSettings(settingsData);
+      setLoadError(null);
+    } catch (err) {
+      setLoadError(err instanceof Error ? err.message : "Failed to load dashboard data.");
     } finally {
       setLoading(false);
     }
@@ -185,6 +195,11 @@ export default function Dashboard() {
         </header>
 
         <div className={`max-w-7xl w-full mx-auto p-6 lg:p-8 flex-1 ${activeTab === "website_leads" || activeTab === "marketing_leads" || activeTab === "qualified" ? "min-h-0 overflow-hidden" : ""}`}>
+          {loadError && (
+            <div role="alert" className="mb-5 rounded-lg border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-200">
+              Dashboard data could not be loaded: {loadError}. Check your private Vercel Blob store connection and restart the dev server.
+            </div>
+          )}
           {activeTab === "overview" && (
             <OverviewSection
               leads={leads}

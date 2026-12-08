@@ -1,5 +1,5 @@
 import * as cheerio from "cheerio";
-import { isSupabaseStorageConfigured, readStoredValue, writeStoredValue } from "./supabase-store";
+import { isBlobStorageConfigured, readStoredValue, writeStoredValue } from "./blob-store";
 
 interface SearchCandidate {
   title: string;
@@ -298,7 +298,7 @@ async function searchGoogle(
   if (cached && cached.expiresAt > now) return cached.results;
 
   const persistentCacheKey = `google-search:${cacheKey}`;
-  if (isSupabaseStorageConfigured()) {
+  if (isBlobStorageConfigured()) {
     try {
       const sharedCache = await readStoredValue<{ expiresAt: number; results: SearchCandidate[] }>(persistentCacheKey);
       if (sharedCache && sharedCache.expiresAt > now) {
@@ -352,7 +352,7 @@ async function searchGoogle(
       : 15 * 60;
     const boundedRetrySeconds = Math.min(Math.max(retrySeconds, 60), 60 * 60);
     googleScrapeState.blockedUntil = Date.now() + boundedRetrySeconds * 1000;
-    if (isSupabaseStorageConfigured()) {
+    if (isBlobStorageConfigured()) {
       try {
         await writeStoredValue("google-search:blocked-until", googleScrapeState.blockedUntil);
       } catch {
@@ -373,7 +373,7 @@ async function searchGoogle(
     expiresAt: Date.now() + (results.length ? 10 : 2) * 60 * 1000,
   };
   googleScrapeState.cache.set(cacheKey, resultCache);
-  if (isSupabaseStorageConfigured()) {
+  if (isBlobStorageConfigured()) {
     try {
       await writeStoredValue(persistentCacheKey, resultCache);
     } catch {

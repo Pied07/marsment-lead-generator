@@ -9,7 +9,7 @@
 
 MARSMENT LEAD GENERATOR is a 100% free internal business development tool for MarsMent that:
 
-1. **Discovers** local businesses from public Google, Bing, and other search result pages
+1. **Discovers** businesses from the free OpenStreetMap Overpass API and public Google, Bing, and other search result pages
 2. **Audits** their websites for SSL, mobile responsiveness, enquiry forms, SEO, load time
 3. **Scores** each lead out of 100 using the MarsMent qualification rubric
 4. **Generates** personalized sales pitches (via local Ollama AI or intelligent heuristics)
@@ -41,7 +41,7 @@ MARSMENT LEAD GENERATOR is a 100% free internal business development tool for Ma
 | Component | Technology | Cost |
 |-----------|------------|------|
 | Dashboard | Next.js 16 | Free |
-| Business Discovery | Public search page scraping | Free |
+| Business Discovery | OpenStreetMap Overpass + public search page scraping | Free; shared API limits and local map coverage apply |
 | Website Auditing | Node.js fetch + cheerio | Free |
 | AI Pitch Generation | Ollama (local LLMs) + heuristics | Free |
 | Data Storage | Local JSON (`DATA_DIR`) | Free |
@@ -158,7 +158,7 @@ If Ollama is offline, the system automatically falls back to the built-in intell
 
 ## Data Storage
 
-The app stores leads, outreach, and settings in Supabase when SUPABASE_URL and SUPABASE_SECRET_KEY are configured. Run supabase/schema.sql in the Supabase SQL Editor, then add those environment variables to your local environment and deployment host. The secret key is server only; never use it in browser code or a NEXT_PUBLIC_ variable. If Supabase is not configured, local development uses JSON files in ./data; serverless deployments use temporary storage and may lose data between instances.
+The app stores leads, outreach, settings, and shared search cache in a **private Vercel Blob store** when `BLOB_READ_WRITE_TOKEN` is configured. Create a private Blob store in the Vercel project’s Storage tab; Vercel connects the deployment automatically. For local development, copy the store token into `.env.local` as `BLOB_READ_WRITE_TOKEN`, or use `vercel env pull`. Private storage keeps lead contact data off public URLs. When Blob is not configured, local development stores JSON files in `./data`; this local fallback is not persistent on serverless deployments.
 
 ---
 
@@ -191,7 +191,8 @@ marsment-lead-generator/
 ├── lib/
 │   ├── types.ts                  # TypeScript interfaces
 │   ├── env.ts                    # .env variable helpers
-│   ├── discovery.ts              # Public search-result business discovery
+│   ├── discovery.ts              # OpenStreetMap and public search-result discovery
+│   ├── overpass-discovery.ts     # Free location-scoped OpenStreetMap discovery
 │   ├── auditor.ts                # Website auditor & lead scorer
 │   ├── ai-pitch.ts               # Ollama AI + heuristic pitch generator
 │   ├── mailer.ts                 # Email notifications (nodemailer)

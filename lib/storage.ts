@@ -2,7 +2,7 @@ import { promises as fs } from "fs";
 import path from "path";
 import { Lead, OutreachRecord } from "./types";
 import { getDataDir } from "./data-dir";
-import { isSupabaseStorageConfigured, readStoredValue, writeStoredValue } from "./supabase-store";
+import { isBlobStorageConfigured, readStoredValue, writeStoredValue } from "./blob-store";
 
 const DATA_DIR = getDataDir();
 const LEADS_FILE = path.join(DATA_DIR, "leads.json");
@@ -13,7 +13,7 @@ async function ensureDataDir() {
 }
 
 export async function readLeads(): Promise<Lead[]> {
-  if (isSupabaseStorageConfigured()) {
+  if (isBlobStorageConfigured()) {
     const saved = await readStoredValue<Lead[]>("leads");
     if (saved) return normalizeLeads(saved);
     const legacy = await readLegacyFile<Lead[]>("leads.json");
@@ -34,7 +34,7 @@ export async function readLeads(): Promise<Lead[]> {
 }
 
 export async function writeLeads(leads: Lead[]): Promise<void> {
-  if (isSupabaseStorageConfigured()) return writeStoredValue("leads", leads);
+  if (isBlobStorageConfigured()) return writeStoredValue("leads", leads);
   await ensureDataDir();
   await fs.writeFile(LEADS_FILE, JSON.stringify(leads, null, 2), "utf-8");
 }
@@ -58,7 +58,7 @@ export async function upsertLead(lead: Lead): Promise<Lead[]> {
 }
 
 export async function readOutreach(): Promise<OutreachRecord[]> {
-  if (isSupabaseStorageConfigured()) {
+  if (isBlobStorageConfigured()) {
     const saved = await readStoredValue<OutreachRecord[]>("outreach");
     if (saved) return saved;
     const legacy = await readLegacyFile<OutreachRecord[]>("outreach.json");
@@ -79,7 +79,7 @@ export async function readOutreach(): Promise<OutreachRecord[]> {
 }
 
 export async function writeOutreach(records: OutreachRecord[]): Promise<void> {
-  if (isSupabaseStorageConfigured()) return writeStoredValue("outreach", records);
+  if (isBlobStorageConfigured()) return writeStoredValue("outreach", records);
   await ensureDataDir();
   await fs.writeFile(OUTREACH_FILE, JSON.stringify(records, null, 2), "utf-8");
 }

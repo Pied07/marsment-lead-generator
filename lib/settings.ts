@@ -3,7 +3,7 @@ import { promises as fs } from "fs";
 import path from "path";
 import { AppSettings, DEFAULT_SETTINGS } from "./settings-types";
 import { getDataDir } from "./data-dir";
-import { isSupabaseStorageConfigured, readStoredValue, writeStoredValue } from "./supabase-store";
+import { isBlobStorageConfigured, readStoredValue, writeStoredValue } from "./blob-store";
 
 // Re-export types so server-side code only needs one import
 export type { AppSettings, CronSettings } from "./settings-types";
@@ -13,7 +13,7 @@ const DATA_DIR = getDataDir();
 const SETTINGS_FILE = path.join(DATA_DIR, "settings.json");
 
 export async function readSettings(): Promise<AppSettings> {
-  if (isSupabaseStorageConfigured()) {
+  if (isBlobStorageConfigured()) {
     const saved = await readStoredValue<AppSettings>("settings");
     if (saved) return mergeSettings(saved);
     const legacy = await readLegacySettings();
@@ -38,7 +38,7 @@ export async function writeSettings(settings: AppSettings): Promise<void> {
     ...settings,
     updatedAt: new Date().toISOString(),
   };
-  if (isSupabaseStorageConfigured()) return writeStoredValue("settings", toSave);
+  if (isBlobStorageConfigured()) return writeStoredValue("settings", toSave);
   await fs.mkdir(DATA_DIR, { recursive: true });
   await fs.writeFile(SETTINGS_FILE, JSON.stringify(toSave, null, 2), "utf-8");
 }

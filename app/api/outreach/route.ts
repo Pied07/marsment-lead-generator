@@ -4,8 +4,15 @@ import { readLeads, readOutreach, writeLeads, writeOutreach } from "@/lib/storag
 import { OutreachRecord } from "@/lib/types";
 
 export async function GET() {
-  const records = await readOutreach();
-  return NextResponse.json({ records });
+  try {
+    const records = await readOutreach();
+    return NextResponse.json({ records });
+  } catch (err) {
+    return NextResponse.json(
+      { error: err instanceof Error ? err.message : "Failed to load outreach." },
+      { status: 503 }
+    );
+  }
 }
 
 export async function POST(request: Request) {

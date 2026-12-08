@@ -4,8 +4,15 @@ import { Lead } from "@/lib/types";
 import { hideSearchPageLeads } from "@/lib/search-result-filter";
 
 export async function GET() {
-  const leads = hideSearchPageLeads(await readLeads());
-  return NextResponse.json({ leads });
+  try {
+    const leads = hideSearchPageLeads(await readLeads());
+    return NextResponse.json({ leads });
+  } catch (err) {
+    return NextResponse.json(
+      { error: err instanceof Error ? err.message : "Failed to load leads." },
+      { status: 503 }
+    );
+  }
 }
 
 export async function POST(request: Request) {

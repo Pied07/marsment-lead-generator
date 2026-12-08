@@ -75,7 +75,7 @@ export function LeadFinderSection({
       }
 
       const searchedLocation = locationScope === "city" ? city : locationScope === "state" ? stateName : country;
-      let msg = `Search pages found ${data.results?.length || 0} businesses in ${searchedLocation}. Saved ${
+      let msg = `Free sources found ${data.results?.length || 0} businesses in ${searchedLocation}. Saved ${
         data.savedCount || 0
       } new audited & scored leads.`;
       if (data.notificationResult) {
@@ -297,7 +297,10 @@ export function LeadFinderSection({
               className="w-full rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm text-white focus:border-orange-500 focus:outline-none"
             />
             <p className="mt-1 text-[11px] text-zinc-500">
-              The search engines may return fewer verified businesses than this maximum.
+              Searches OpenStreetMap and public web results. Results depend on local map coverage and may be fewer than this maximum.
+            </p>
+            <p className="text-[10px] text-zinc-600">
+              Map data © <a className="underline hover:text-zinc-400" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap contributors</a>
             </p>
             <label className="flex items-center gap-2 mt-2.5 text-xs text-zinc-400 cursor-pointer">
               <input
