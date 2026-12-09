@@ -30,7 +30,7 @@ export async function POST(request: Request) {
       return NextResponse.json({ client, clients: nextClients, meetings: nextMeetings });
     }
     if (Array.isArray(body.meetings)) {
-      const incoming = body.meetings.filter((item) => item?.id && item.name && item.date && item.time);
+      const incoming = body.meetings.filter((item) => item?.id && item.name && item.date && item.mapsLink);
       const meetings = await readMeetings();
       const byId = new Map(meetings.map((item) => [item.id, item]));
       for (const item of incoming) byId.set(item.id, item);
@@ -39,11 +39,11 @@ export async function POST(request: Request) {
       return NextResponse.json({ meetings: merged, importedCount: incoming.length });
     }
     const input = body.meeting || body as MeetingRecord;
-    if (!input.name?.trim() || !input.date || !input.time || !input.mapsLink?.trim()) {
-      return NextResponse.json({ error: "Name, Google Maps link, date, and time are required." }, { status: 400 });
+    if (!input.name?.trim() || !input.date || !input.mapsLink?.trim()) {
+      return NextResponse.json({ error: "Name, Google Maps link, and date are required. Time is optional." }, { status: 400 });
     }
     const now = new Date().toISOString();
-    const meeting: MeetingRecord = { ...input, id: input.id || `meeting-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`, name: input.name.trim(), mapsLink: input.mapsLink.trim(), phone: input.phone?.trim() || null, notes: input.notes || "", status: input.status || "scheduled", createdAt: input.createdAt || now, updatedAt: now };
+    const meeting: MeetingRecord = { ...input, id: input.id || `meeting-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`, name: input.name.trim(), mapsLink: input.mapsLink.trim(), phone: input.phone?.trim() || null, time: input.time || "", notes: input.notes || "", status: input.status || "scheduled", createdAt: input.createdAt || now, updatedAt: now };
     const current = await readMeetings();
     const merged = current.some((item) => item.id === meeting.id) ? current.map((item) => item.id === meeting.id ? meeting : item) : [meeting, ...current];
     await writeMeetings(merged);
