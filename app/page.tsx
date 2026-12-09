@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { Lead, OutreachRecord } from "@/lib/types";
+import { ClientRecord, Lead, MeetingRecord, OutreachRecord } from "@/lib/types";
 import { AppSettings, DEFAULT_SETTINGS } from "@/lib/settings-types";
 import { Sidebar, DashboardTab, SystemConfigStatus } from "@/components/Sidebar";
 import { OverviewSection } from "@/components/OverviewSection";
@@ -13,6 +13,8 @@ import { OutreachSection } from "@/components/OutreachSection";
 import { CRMSection } from "@/components/CRMSection";
 import { AnalyticsSection } from "@/components/AnalyticsSection";
 import { SettingsSection } from "@/components/SettingsSection";
+import { MeetingsSection } from "@/components/MeetingsSection";
+import { ClientsSection } from "@/components/ClientsSection";
 import { Download, Loader2, Power } from "lucide-react";
 import { leadBelongsToTrack } from "@/lib/lead-tracks";
 
@@ -20,6 +22,8 @@ export default function Dashboard() {
   const [activeTab, setActiveTab] = useState<DashboardTab>("overview");
   const [leads, setLeads] = useState<Lead[]>([]);
   const [outreach, setOutreach] = useState<OutreachRecord[]>([]);
+  const [meetings, setMeetings] = useState<MeetingRecord[]>([]);
+  const [clients, setClients] = useState<ClientRecord[]>([]);
   const [config, setConfig] = useState<SystemConfigStatus | null>(null);
   const [settings, setSettings] = useState<AppSettings>(DEFAULT_SETTINGS);
   const [loading, setLoading] = useState(true);
@@ -33,14 +37,16 @@ export default function Dashboard() {
   const loadData = useCallback(async () => {
     setLoading(true);
     try {
-      const [leadsRes, outreachRes, configRes, settingsRes] = await Promise.all([
+      const [leadsRes, outreachRes, configRes, settingsRes, meetingsRes, clientsRes] = await Promise.all([
         fetch("/api/leads"),
         fetch("/api/outreach"),
         fetch("/api/config"),
         fetch("/api/settings"),
+        fetch("/api/meetings"),
+        fetch("/api/clients"),
       ]);
 
-      const failedResponse = [leadsRes, outreachRes, settingsRes].find((res) => !res.ok);
+      const failedResponse = [leadsRes, outreachRes, settingsRes, meetingsRes, clientsRes].find((res) => !res.ok);
       if (failedResponse) {
         const body = await failedResponse.json().catch(() => ({}));
         throw new Error(body.error || `Dashboard data request failed (${failedResponse.status}).`);
@@ -50,11 +56,15 @@ export default function Dashboard() {
       const outreachData = await outreachRes.json();
       const configData = await configRes.json();
       const settingsData = await settingsRes.json();
+      const meetingsData = await meetingsRes.json();
+      const clientsData = await clientsRes.json();
 
       if (leadsData.leads) setLeads(leadsData.leads);
       if (outreachData.records) setOutreach(outreachData.records);
       setConfig(configData);
       if (settingsData.cron) setSettings(settingsData);
+      if (Array.isArray(meetingsData.meetings)) setMeetings(meetingsData.meetings);
+      if (Array.isArray(clientsData.clients)) setClients(clientsData.clients);
       setLoadError(null);
     } catch (err) {
       setLoadError(err instanceof Error ? err.message : "Failed to load dashboard data.");
@@ -64,6 +74,8 @@ export default function Dashboard() {
   }, []);
 
   useEffect(() => {
+    // Loading remote dashboard data on mount is an intentional effect.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     void loadData();
   }, [loadData]);
 
@@ -90,6 +102,9 @@ export default function Dashboard() {
     setSelectedPitchLeadId(leadId);
     setActiveTab("assistant");
   }, []);
+
+  const handleMeetingsUpdated = useCallback((items: MeetingRecord[]) => setMeetings(items), []);
+  const handleClientsUpdated = useCallback((items: ClientRecord[]) => setClients(items), []);
 
   const handleSendDigest = useCallback(async () => {
     setSendingDigest(true);
@@ -283,6 +298,20 @@ export default function Dashboard() {
               onSettingsUpdated={setSettings}
               onLeadsUpdated={setLeads}
             />
+          )}
+
+          {(activeTab === "meeting_website" || activeTab === "meeting_marketing") && (
+            <MeetingsSection
+              key={activeTab}
+              meetings={meetings}
+              initialTrack={activeTab === "meeting_website" ? "website_software" : "digital_marketing"}
+              onMeetingsUpdated={handleMeetingsUpdated}
+              onClientsUpdated={handleClientsUpdated}
+            />
+          )}
+
+          {activeTab === "clients" && (
+            <ClientsSection clients={clients} onClientsUpdated={handleClientsUpdated} />
           )}
         </div>
       </main>

@@ -1,10 +1,13 @@
 "use client";
 
 import Image from "next/image";
+import { useState } from "react";
 import {
   BarChart3,
   Bot,
   Briefcase,
+  CalendarDays,
+  ChevronDown,
   Clock,
   Flame,
   Globe,
@@ -14,6 +17,7 @@ import {
   MonitorSmartphone,
   Search,
   Sparkles,
+  Users,
 } from "lucide-react";
 
 export type DashboardTab =
@@ -27,7 +31,10 @@ export type DashboardTab =
   | "outreach"
   | "crm"
   | "analytics"
-  | "settings";
+  | "settings"
+  | "meeting_website"
+  | "meeting_marketing"
+  | "clients";
 
 export interface SystemConfigStatus {
   links: {
@@ -62,18 +69,26 @@ interface SidebarProps {
   config: SystemConfigStatus | null;
 }
 
-const NAV_ITEMS: {
-  id: DashboardTab;
-  label: string;
-  icon: React.ComponentType<{ className?: string }>;
-}[] = [
+type NavItem = { id: DashboardTab; label: string; icon: React.ComponentType<{ className?: string }> };
+const NAV_GROUPS: { id: string; label: string; icon: React.ComponentType<{ className?: string }>; children: NavItem[] }[] = [
+  { id: "leads", label: "Leads", icon: Flame, children: [
+    { id: "finder", label: "Lead Finder", icon: Search },
+    { id: "website_leads", label: "Website Leads", icon: MonitorSmartphone },
+    { id: "marketing_leads", label: "Digital Marketing Leads", icon: Megaphone },
+    { id: "qualified", label: "All Leads & Export", icon: Flame },
+  ] },
+  { id: "ai", label: "AI Tools", icon: Bot, children: [
+    { id: "assistant", label: "AI Sales Assistant", icon: Sparkles },
+    { id: "auditor", label: "AI Website Auditor", icon: Globe },
+  ] },
+  { id: "meetings", label: "Meeting Organizer", icon: CalendarDays, children: [
+    { id: "meeting_website", label: "Website / Software", icon: MonitorSmartphone },
+    { id: "meeting_marketing", label: "Digital Marketing", icon: Megaphone },
+  ] },
+];
+const NAV_ITEMS: NavItem[] = [
   { id: "overview", label: "Overview", icon: LayoutDashboard },
-  { id: "finder", label: "Lead Finder", icon: Search },
-  { id: "auditor", label: "AI Website Auditor", icon: Globe },
-  { id: "website_leads", label: "Website Leads", icon: MonitorSmartphone },
-  { id: "marketing_leads", label: "Digital Marketing Leads", icon: Megaphone },
-  { id: "qualified", label: "All Leads & Export", icon: Flame },
-  { id: "assistant", label: "AI Sales Assistant", icon: Sparkles },
+  { id: "clients", label: "Converted Clients", icon: Users },
   { id: "outreach", label: "Outreach Manager", icon: Mail },
   { id: "crm", label: "CRM Pipeline", icon: Briefcase },
   { id: "analytics", label: "Analytics", icon: BarChart3 },
@@ -89,6 +104,8 @@ export function Sidebar({
   cronEnabled,
   config,
 }: SidebarProps) {
+  const activeGroup = NAV_GROUPS.find((group) => group.children.some((item) => item.id === activeTab))?.id || null;
+  const [expandedGroup, setExpandedGroup] = useState<string | null>(activeGroup);
   return (
     <aside className="w-full lg:w-68 shrink-0 border-b lg:border-b-0 lg:border-r border-zinc-800/80 bg-[#0b0f19] flex flex-col">
       {/* Brand Header with MarsMent Logo */}
@@ -118,13 +135,34 @@ export function Sidebar({
 
       {/* Navigation */}
       <nav className="p-3 flex lg:flex-col gap-1 overflow-x-auto lg:overflow-visible">
+        {NAV_ITEMS.slice(0, 1).map((item) => {
+          const Icon = item.icon;
+          return <button key={item.id} onClick={() => { onSelectTab(item.id); setExpandedGroup(null); }} className={`flex items-center gap-2.5 px-3 py-2.5 rounded-lg text-sm font-medium whitespace-nowrap cursor-pointer ${activeTab === item.id ? "bg-orange-500/10 text-orange-300" : "text-zinc-400 hover:bg-zinc-900 hover:text-white"}`}><Icon className="h-4 w-4"/>{item.label}</button>;
+        })}
+        {NAV_GROUPS.map((group) => {
+          const GroupIcon = group.icon;
+          const open = expandedGroup === group.id;
+          const groupActive = group.children.some((item) => item.id === activeTab);
+          return <div key={group.id} className="min-w-0">
+            <button aria-expanded={open} onClick={() => {
+              const next = open ? null : group.id;
+              setExpandedGroup(next);
+              if (next && !groupActive) onSelectTab(group.children[0].id);
+            }} className={`flex w-full items-center justify-between gap-2.5 px-3 py-2.5 rounded-lg text-sm font-medium whitespace-nowrap cursor-pointer ${groupActive ? "bg-gradient-to-r from-orange-600/15 to-red-600/10 text-orange-300" : "text-zinc-400 hover:bg-zinc-900/70 hover:text-zinc-100"}`}><span className="flex items-center gap-2.5"><GroupIcon className={`h-4 w-4 ${groupActive ? "text-orange-400" : "text-zinc-500"}`}/>{group.label}</span><ChevronDown className={`h-3.5 w-3.5 transition-transform ${open ? "rotate-180" : ""}`}/></button>
+            {open && <div className="ml-3 mt-1 space-y-1 border-l border-zinc-800 pl-2">{group.children.map((item) => {
+              const Icon = item.icon; const active = activeTab === item.id;
+              return <button key={item.id} onClick={() => onSelectTab(item.id)} className={`flex w-full items-center justify-between gap-2 rounded-lg px-3 py-2 text-left text-xs font-medium whitespace-nowrap cursor-pointer ${active ? "bg-orange-500/10 text-orange-300" : "text-zinc-400 hover:bg-zinc-900/70 hover:text-white"}`}><span className="flex items-center gap-2"><Icon className="h-3.5 w-3.5"/>{item.label}</span>{item.id === "website_leads" && websiteLeadsCount > 0 && <span className="text-[10px] text-orange-300">{websiteLeadsCount}</span>}{item.id === "marketing_leads" && marketingLeadsCount > 0 && <span className="text-[10px] text-purple-300">{marketingLeadsCount}</span>}</button>;
+            })}</div>}
+          </div>;
+        })}
         {NAV_ITEMS.map((item) => {
+          if (item.id === "overview") return null;
           const Icon = item.icon;
           const active = activeTab === item.id;
           return (
             <button
               key={item.id}
-              onClick={() => onSelectTab(item.id)}
+              onClick={() => { onSelectTab(item.id); setExpandedGroup(null); }}
               className={`flex items-center justify-between gap-2.5 px-3 py-2.5 rounded-lg text-sm font-medium transition-all whitespace-nowrap cursor-pointer ${
                 active
                   ? "bg-gradient-to-r from-orange-600/20 to-red-600/10 text-orange-300 border border-orange-500/30 shadow-sm"

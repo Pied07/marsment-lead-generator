@@ -1,12 +1,14 @@
 import { promises as fs } from "fs";
 import path from "path";
-import { Lead, OutreachRecord } from "./types";
+import { ClientRecord, Lead, MeetingRecord, OutreachRecord } from "./types";
 import { getDataDir } from "./data-dir";
 import { isBlobStorageConfigured, readStoredValue, writeStoredValue } from "./blob-store";
 
 const DATA_DIR = getDataDir();
 const LEADS_FILE = path.join(DATA_DIR, "leads.json");
 const OUTREACH_FILE = path.join(DATA_DIR, "outreach.json");
+const MEETINGS_FILE = path.join(DATA_DIR, "meetings.json");
+const CLIENTS_FILE = path.join(DATA_DIR, "clients.json");
 
 async function ensureDataDir() {
   await fs.mkdir(DATA_DIR, { recursive: true });
@@ -82,6 +84,40 @@ export async function writeOutreach(records: OutreachRecord[]): Promise<void> {
   if (isBlobStorageConfigured()) return writeStoredValue("outreach", records);
   await ensureDataDir();
   await fs.writeFile(OUTREACH_FILE, JSON.stringify(records, null, 2), "utf-8");
+}
+
+async function readLocalJson<T>(file: string): Promise<T[]> {
+  await ensureDataDir();
+  try {
+    const parsed = JSON.parse(await fs.readFile(file, "utf-8")) as T[];
+    return Array.isArray(parsed) ? parsed : [];
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+    await fs.writeFile(file, "[]", "utf-8");
+    return [];
+  }
+}
+
+export async function readMeetings(): Promise<MeetingRecord[]> {
+  if (isBlobStorageConfigured()) return (await readStoredValue<MeetingRecord[]>("meetings")) || [];
+  return readLocalJson<MeetingRecord>(MEETINGS_FILE);
+}
+
+export async function writeMeetings(records: MeetingRecord[]): Promise<void> {
+  if (isBlobStorageConfigured()) return writeStoredValue("meetings", records);
+  await ensureDataDir();
+  await fs.writeFile(MEETINGS_FILE, JSON.stringify(records, null, 2), "utf-8");
+}
+
+export async function readClients(): Promise<ClientRecord[]> {
+  if (isBlobStorageConfigured()) return (await readStoredValue<ClientRecord[]>("clients")) || [];
+  return readLocalJson<ClientRecord>(CLIENTS_FILE);
+}
+
+export async function writeClients(records: ClientRecord[]): Promise<void> {
+  if (isBlobStorageConfigured()) return writeStoredValue("clients", records);
+  await ensureDataDir();
+  await fs.writeFile(CLIENTS_FILE, JSON.stringify(records, null, 2), "utf-8");
 }
 
 function normalizeLeads(leads: Lead[]): Lead[] {

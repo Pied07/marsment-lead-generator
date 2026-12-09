@@ -114,6 +114,38 @@ export interface OutreachRecord {
   sentAt: string | null;
 }
 
+export type MeetingTrack = "website_software" | "digital_marketing";
+export type MeetingKind = "call" | "face_to_face" | "video_call";
+export type MeetingStatus = "scheduled" | "completed" | "converted" | "cancelled";
+
+export interface MeetingRecord {
+  id: string;
+  name: string;
+  mapsLink: string;
+  phone: string | null;
+  date: string;
+  time: string;
+  kind: MeetingKind;
+  track: MeetingTrack;
+  notes: string;
+  status: MeetingStatus;
+  clientId?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ClientRecord {
+  id: string;
+  name: string;
+  mapsLink: string;
+  phone: string | null;
+  track: MeetingTrack;
+  notes: string;
+  meetingId: string;
+  convertedAt: string;
+  updatedAt: string;
+}
+
 export interface DiscoverySearchResult {
   osmId: string;
   name: string;
