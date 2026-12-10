@@ -57,6 +57,7 @@ export interface SystemConfigStatus {
     model: string;
     online: boolean;
   };
+  storage: { persistent: boolean; provider: string };
 }
 
 interface SidebarProps {
@@ -64,6 +65,8 @@ interface SidebarProps {
   onSelectTab: (tab: DashboardTab) => void;
   websiteLeadsCount: number;
   marketingLeadsCount: number;
+  websiteMeetingsCount: number;
+  marketingMeetingsCount: number;
   pendingOutreachCount: number;
   cronEnabled: boolean;
   config: SystemConfigStatus | null;
@@ -100,6 +103,8 @@ export function Sidebar({
   onSelectTab,
   websiteLeadsCount,
   marketingLeadsCount,
+  websiteMeetingsCount,
+  marketingMeetingsCount,
   pendingOutreachCount,
   cronEnabled,
   config,
@@ -151,7 +156,7 @@ export function Sidebar({
             }} className={`flex w-full items-center justify-between gap-2.5 px-3 py-2.5 rounded-lg text-sm font-medium whitespace-nowrap cursor-pointer ${groupActive ? "bg-gradient-to-r from-orange-600/15 to-red-600/10 text-orange-300" : "text-zinc-400 hover:bg-zinc-900/70 hover:text-zinc-100"}`}><span className="flex items-center gap-2.5"><GroupIcon className={`h-4 w-4 ${groupActive ? "text-orange-400" : "text-zinc-500"}`}/>{group.label}</span><ChevronDown className={`h-3.5 w-3.5 transition-transform ${open ? "rotate-180" : ""}`}/></button>
             {open && <div className="ml-3 mt-1 space-y-1 border-l border-zinc-800 pl-2">{group.children.map((item) => {
               const Icon = item.icon; const active = activeTab === item.id;
-              return <button key={item.id} onClick={() => onSelectTab(item.id)} className={`flex w-full items-center justify-between gap-2 rounded-lg px-3 py-2 text-left text-xs font-medium whitespace-nowrap cursor-pointer ${active ? "bg-orange-500/10 text-orange-300" : "text-zinc-400 hover:bg-zinc-900/70 hover:text-white"}`}><span className="flex items-center gap-2"><Icon className="h-3.5 w-3.5"/>{item.label}</span>{item.id === "website_leads" && websiteLeadsCount > 0 && <span className="text-[10px] text-orange-300">{websiteLeadsCount}</span>}{item.id === "marketing_leads" && marketingLeadsCount > 0 && <span className="text-[10px] text-purple-300">{marketingLeadsCount}</span>}</button>;
+              return <button key={item.id} onClick={() => onSelectTab(item.id)} className={`flex w-full items-center justify-between gap-2 rounded-lg px-3 py-2 text-left text-xs font-medium whitespace-nowrap cursor-pointer ${active ? "bg-orange-500/10 text-orange-300" : "text-zinc-400 hover:bg-zinc-900/70 hover:text-white"}`}><span className="flex items-center gap-2"><Icon className="h-3.5 w-3.5"/>{item.label}</span>{item.id === "website_leads" && websiteLeadsCount > 0 && <span className="text-[10px] text-orange-300">{websiteLeadsCount}</span>}{item.id === "marketing_leads" && marketingLeadsCount > 0 && <span className="text-[10px] text-purple-300">{marketingLeadsCount}</span>}{item.id === "meeting_website" && websiteMeetingsCount > 0 && <span className="text-[10px] text-blue-300">{websiteMeetingsCount}</span>}{item.id === "meeting_marketing" && marketingMeetingsCount > 0 && <span className="text-[10px] text-purple-300">{marketingMeetingsCount}</span>}</button>;
             })}</div>}
           </div>;
         })}
@@ -218,6 +223,12 @@ export function Sidebar({
           <div className="flex items-center justify-between text-zinc-400">
             <span>Public Web Scraping</span>
             <span className="text-emerald-400 font-medium">Free • Live</span>
+          </div>
+          <div className="flex items-center justify-between text-zinc-400">
+            <span>Meeting Storage</span>
+            <span className={config?.storage?.persistent ? "text-emerald-400 font-medium" : "text-red-300 font-medium"}>
+              {config?.storage?.provider || "Checking..."}
+            </span>
           </div>
           <div className="flex items-center justify-between text-zinc-400">
             <span>Daily Cron</span>

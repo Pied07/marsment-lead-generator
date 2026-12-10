@@ -105,6 +105,9 @@ export async function readMeetings(): Promise<MeetingRecord[]> {
 
 export async function writeMeetings(records: MeetingRecord[]): Promise<void> {
   if (isBlobStorageConfigured()) return writeStoredValue("meetings", records);
+  if (process.env.VERCEL === "1" || process.env.AWS_LAMBDA_FUNCTION_NAME || process.env.NETLIFY === "true") {
+    throw new Error("Meetings were not saved: connect a Vercel Blob store so records persist across serverless requests.");
+  }
   await ensureDataDir();
   await fs.writeFile(MEETINGS_FILE, JSON.stringify(records, null, 2), "utf-8");
 }
@@ -116,6 +119,9 @@ export async function readClients(): Promise<ClientRecord[]> {
 
 export async function writeClients(records: ClientRecord[]): Promise<void> {
   if (isBlobStorageConfigured()) return writeStoredValue("clients", records);
+  if (process.env.VERCEL === "1" || process.env.AWS_LAMBDA_FUNCTION_NAME || process.env.NETLIFY === "true") {
+    throw new Error("Client was not saved: connect a Vercel Blob store so records persist across serverless requests.");
+  }
   await ensureDataDir();
   await fs.writeFile(CLIENTS_FILE, JSON.stringify(records, null, 2), "utf-8");
 }

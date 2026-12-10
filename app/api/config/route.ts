@@ -5,12 +5,14 @@ import {
   getOllamaConfig,
   getSmtpConfig,
 } from "@/lib/env";
+import { getStorageStatus } from "@/lib/blob-store";
 
 export async function GET() {
   const links = getMarsmentLinks();
   const smtp = getSmtpConfig();
   const ollama = getOllamaConfig();
   const n8n = getN8nConfig();
+  const storage = getStorageStatus();
 
   let ollamaOnline = false;
   try {
@@ -42,5 +44,6 @@ export async function GET() {
     n8n: {
       webhookConfigured: Boolean(n8n.webhookUrl),
     },
+    storage,
   });
 }

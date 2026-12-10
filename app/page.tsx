@@ -134,6 +134,8 @@ export default function Dashboard() {
   const marketingLeadsCount = leads.filter(
     (l) => leadBelongsToTrack(l, "digital_marketing")
   ).length;
+  const websiteMeetingsCount = meetings.filter((meeting) => meeting.track === "website_software").length;
+  const marketingMeetingsCount = meetings.filter((meeting) => meeting.track === "digital_marketing").length;
   const pendingOutreachCount = outreach.filter(
     (o) => o.status === "pending_approval"
   ).length;
@@ -166,6 +168,8 @@ export default function Dashboard() {
         onSelectTab={setActiveTab}
         websiteLeadsCount={websiteLeadsCount}
         marketingLeadsCount={marketingLeadsCount}
+        websiteMeetingsCount={websiteMeetingsCount}
+        marketingMeetingsCount={marketingMeetingsCount}
         pendingOutreachCount={pendingOutreachCount}
         cronEnabled={settings.cron.enabled}
         config={config}
@@ -213,6 +217,11 @@ export default function Dashboard() {
           {loadError && (
             <div role="alert" className="mb-5 rounded-lg border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-200">
               Dashboard data could not be loaded: {loadError}. Check your private Vercel Blob store connection and restart the dev server.
+            </div>
+          )}
+          {config?.storage && !config.storage.persistent && (
+            <div role="alert" className="mb-5 rounded-lg border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-sm text-amber-100">
+              Persistent storage is not connected. Vercel’s temporary filesystem can lose meetings between requests. Connect a Vercel Blob store and redeploy before saving meetings.
             </div>
           )}
           {activeTab === "overview" && (

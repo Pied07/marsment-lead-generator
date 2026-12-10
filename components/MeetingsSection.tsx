@@ -16,6 +16,7 @@ export function MeetingsSection({ meetings, initialTrack, onMeetingsUpdated, onC
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState("");
   const fileRef = useRef<HTMLInputElement>(null);
+  const otherTrackCount = meetings.filter((meeting) => meeting.track !== track).length;
   const list = useMemo(() => meetings.filter((m) => m.track === track).slice().sort((a, b) => {
     const aTime = new Date(`${a.date}T${a.time || "00:00"}`).getTime(); const bTime = new Date(`${b.date}T${b.time || "00:00"}`).getTime();
     const aScheduled = a.status === "scheduled"; const bScheduled = b.status === "scheduled";
@@ -116,7 +117,7 @@ export function MeetingsSection({ meetings, initialTrack, onMeetingsUpdated, onC
             <td className="px-4 py-3"><span className={`rounded-full border px-2 py-1 text-[10px] uppercase ${meeting.status === "converted" ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-300" : meeting.status === "scheduled" ? "border-blue-500/40 bg-blue-500/10 text-blue-300" : "border-zinc-700 bg-zinc-800 text-zinc-400"}`}>{meeting.status === "converted" ? "Client" : meeting.status}</span></td>
             <td className="px-4 py-3"><div className="flex min-w-[190px] flex-wrap items-center gap-1.5"><button title="Edit" onClick={() => beginEdit(meeting)} className="rounded-lg border border-zinc-700 p-2 text-zinc-300 hover:bg-zinc-800"><Pencil className="h-3.5 w-3.5"/></button>{meeting.status !== "completed" && meeting.status !== "converted" && <button onClick={() => void updateStatus(meeting, "completed")} className="inline-flex items-center gap-1 rounded-lg border border-zinc-700 px-2 py-2 text-xs text-zinc-200 hover:bg-zinc-800"><Check className="h-3.5 w-3.5"/>Done</button>}{meeting.status !== "converted" && <button onClick={() => void convert(meeting)} className="inline-flex items-center gap-1 rounded-lg border border-emerald-700/60 bg-emerald-900/20 px-2 py-2 text-xs text-emerald-300 hover:bg-emerald-900/40"><Users className="h-3.5 w-3.5"/>Client</button>}<button title="Delete" onClick={() => void remove(meeting)} className="rounded-lg border border-zinc-700 p-2 text-zinc-400 hover:border-red-700 hover:text-red-300"><Trash2 className="h-3.5 w-3.5"/></button></div></td>
           </tr>)}
-          {list.length === 0 && <tr><td colSpan={8} className="px-4 py-12 text-center text-sm text-zinc-500">No meetings in this category yet. Add one above.</td></tr>}
+          {list.length === 0 && <tr><td colSpan={8} className="px-4 py-12 text-center text-sm text-zinc-500">No meetings saved under {track === "website_software" ? "Website / Software" : "Digital Marketing"}.{otherTrackCount > 0 && <span className="mt-1 block text-zinc-400">There {otherTrackCount === 1 ? "is" : "are"} {otherTrackCount} meeting{otherTrackCount === 1 ? "" : "s"} in the other subtab.</span>}</td></tr>}
         </tbody>
       </table>
     </div>

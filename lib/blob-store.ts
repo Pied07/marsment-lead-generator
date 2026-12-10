@@ -15,6 +15,19 @@ export function isBlobStorageConfigured(): boolean {
   );
 }
 
+export function getStorageStatus(): { persistent: boolean; provider: string } {
+  const isServerless = Boolean(
+    process.env.AWS_LAMBDA_FUNCTION_NAME ||
+    process.env.VERCEL === "1" ||
+    process.env.NETLIFY === "true"
+  );
+  const blobConfigured = isBlobStorageConfigured();
+  return {
+    persistent: blobConfigured || !isServerless,
+    provider: blobConfigured ? "Vercel Blob" : isServerless ? "Not configured" : "Local JSON",
+  };
+}
+
 export async function readStoredValue<T>(key: string): Promise<T | null> {
   if (!isBlobStorageConfigured()) {
     throw new Error("Vercel Blob is not configured. Connect a private Blob store and set BLOB_READ_WRITE_TOKEN.");
