@@ -234,7 +234,7 @@ export function SettingsSection({
             <Clock className="h-4 w-4 text-orange-400" />
             Daily Schedule Timing (IST)
           </div>
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label className="block text-xs text-zinc-400 mb-1">
                 Hour (IST)
@@ -279,7 +279,7 @@ export function SettingsSection({
             </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-3 pt-1">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
             <div>
               <label className="block text-xs text-zinc-400 mb-1">
                 Max Leads / City+Category

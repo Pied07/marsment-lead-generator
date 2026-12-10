@@ -175,10 +175,10 @@ export default function Dashboard() {
         config={config}
       />
 
-      <main className={`flex-1 flex flex-col ${activeTab === "website_leads" || activeTab === "marketing_leads" || activeTab === "qualified" ? "h-screen min-h-0 overflow-hidden" : "min-h-screen overflow-auto"}`}>
+      <main className={`min-w-0 flex-1 flex flex-col ${activeTab === "website_leads" || activeTab === "marketing_leads" || activeTab === "qualified" ? "lg:h-screen lg:min-h-0 lg:overflow-hidden" : "min-h-screen overflow-auto"}`}>
         {/* Top Control Bar */}
-        <header className="border-b border-zinc-800/80 bg-[#0b0f19]/70 px-6 lg:px-8 py-3 flex flex-wrap items-center justify-between gap-3">
-          <div className="text-xs text-zinc-400">
+        <header className="border-b border-zinc-800/80 bg-[#0b0f19]/70 px-4 py-3 sm:px-6 lg:px-8 flex flex-wrap items-center justify-between gap-3">
+          <div className="min-w-0 text-[11px] leading-relaxed text-zinc-400 sm:text-xs">
             <span className="text-zinc-200 font-semibold">
               {leads.length} Real Leads
             </span>{" "}
@@ -187,7 +187,7 @@ export default function Dashboard() {
             <span className="text-purple-300">{marketingLeadsCount}</span>
           </div>
 
-          <div className="flex items-center gap-2.5">
+          <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto sm:justify-end">
             <a
               href="/api/leads/export"
               download
@@ -213,7 +213,7 @@ export default function Dashboard() {
           </div>
         </header>
 
-        <div className={`max-w-7xl w-full mx-auto p-6 lg:p-8 flex-1 ${activeTab === "website_leads" || activeTab === "marketing_leads" || activeTab === "qualified" ? "min-h-0 overflow-hidden" : ""}`}>
+        <div className={`max-w-7xl w-full min-w-0 mx-auto p-4 sm:p-6 lg:p-8 flex-1 ${activeTab === "website_leads" || activeTab === "marketing_leads" || activeTab === "qualified" ? "lg:min-h-0 lg:overflow-hidden" : ""}`}>
           {loadError && (
             <div role="alert" className="mb-5 rounded-lg border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-200">
               Dashboard data could not be loaded: {loadError}. Check your private Vercel Blob store connection and restart the dev server.

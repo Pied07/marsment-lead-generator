@@ -192,7 +192,7 @@ export function QualifiedLeadsSection({
       : "Complete real-data lead history with Status tracking and one-click Google Sheets export.";
 
   return (
-    <div className="h-full min-h-0 flex flex-col gap-6">
+    <div className="min-h-0 flex flex-col gap-6 lg:h-full">
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div>
           <h2 className="text-xl font-bold text-white">{title}</h2>
@@ -304,7 +304,7 @@ export function QualifiedLeadsSection({
         </div>
       </div>
 
-      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain pr-2">
+      <div className="flex-1 lg:min-h-0 lg:overflow-y-auto lg:overscroll-contain lg:pr-2">
         <div className="grid grid-cols-1 gap-4">
         {filtered.map((lead) => {
           const mkt = lead.audit?.marketing;
