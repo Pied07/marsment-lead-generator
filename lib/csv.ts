@@ -24,3 +24,11 @@ export function parseCsv(text: string): Record<string, string>[] {
     .filter((values) => values.some((value) => value.trim()))
     .map((values) => Object.fromEntries(headers.map((header, index) => [header, (values[index] || "").trim()])));
 }
+
+export function stringifyCsv(headers: string[], rows: Array<Array<string | number | null | undefined>>): string {
+  const escape = (value: string | number | null | undefined) => {
+    const text = value == null ? "" : String(value);
+    return /[",\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+  };
+  return `\uFEFF${[headers, ...rows].map((row) => row.map(escape).join(",")).join("\r\n")}`;
+}
