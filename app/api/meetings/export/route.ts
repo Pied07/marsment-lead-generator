@@ -5,16 +5,21 @@ import { buildXlsxWorkbook } from "@/lib/xlsx-export";
 const meetingTypeLabels: Record<string, string> = { call: "Call meeting", face_to_face: "Face to face", video_call: "Video call" };
 const trackLabels: Record<string, string> = { website_software: "Website / Software", digital_marketing: "Digital Marketing" };
 
-function excelDate(value: string): Date | null {
-  if (!value) return null;
-  const date = new Date(`${value}T12:00:00.000Z`);
-  return Number.isNaN(date.getTime()) ? null : date;
+function displayDate(value: string): string {
+  if (!value) return "";
+  const [year, month, day] = value.split("-").map(Number);
+  if (!year || !month || !day) return value;
+  const suffix = day % 100 >= 11 && day % 100 <= 13 ? "th" : day % 10 === 1 ? "st" : day % 10 === 2 ? "nd" : day % 10 === 3 ? "rd" : "th";
+  const monthName = new Intl.DateTimeFormat("en", { month: "short", timeZone: "UTC" }).format(new Date(Date.UTC(year, month - 1, 1)));
+  return `${day}${suffix} ${monthName}, ${year}`;
 }
 
-function excelTime(value: string): number | null {
+function displayTime(value: string): string {
   const match = value.match(/^(\d{1,2}):(\d{2})$/);
-  if (!match) return null;
-  return (Number(match[1]) * 60 + Number(match[2])) / 1440;
+  if (!match) return "";
+  const hour = Number(match[1]);
+  const displayHour = (hour % 12) || 12;
+  return `${displayHour}:${match[2]} ${hour >= 12 ? "pm" : "am"}`;
 }
 
 export async function GET(request: Request) {
@@ -28,8 +33,8 @@ export async function GET(request: Request) {
       { header: "Business", key: "name", width: 30 },
       { header: "Google Maps link", key: "mapsLink", width: 44 },
       { header: "Phone", key: "phone", width: 18 },
-      { header: "Date", key: "date", width: 18, numFmt: "dd mmm yyyy" },
-      { header: "Time", key: "time", width: 14, numFmt: "h:mm AM/PM" },
+      { header: "Date", key: "date", width: 20 },
+      { header: "Time", key: "time", width: 14 },
       { header: "Meeting type", key: "kind", width: 20 },
       { header: "Service", key: "track", width: 22 },
       { header: "Notes", key: "notes", width: 48 },
@@ -38,8 +43,8 @@ export async function GET(request: Request) {
       name: meeting.name,
       mapsLink: meeting.mapsLink,
       phone: meeting.phone || "",
-      date: excelDate(meeting.date),
-      time: excelTime(meeting.time),
+      date: displayDate(meeting.date),
+      time: displayTime(meeting.time),
       kind: meetingTypeLabels[meeting.kind] || meeting.kind,
       track: trackLabels[meeting.track] || meeting.track,
       notes: meeting.notes || "",
