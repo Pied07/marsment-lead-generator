@@ -9,6 +9,9 @@ import { Check, Download, ExternalLink, MapPin, Pencil, Plus, Trash2, Upload, Us
 interface Props { meetings: MeetingRecord[]; initialTrack: MeetingTrack; onMeetingsUpdated: (items: MeetingRecord[]) => void; onClientsUpdated: (items: import("@/lib/types").ClientRecord[]) => void; }
 const emptyForm = (track: MeetingTrack) => ({ name: "", mapsLink: "", address: "", phone: "", date: "", time: "", kind: "call" as MeetingKind, track, notes: "" });
 const kinds: { id: MeetingKind; label: string }[] = [{ id: "call", label: "Call meeting" }, { id: "face_to_face", label: "Face to face" }, { id: "video_call", label: "Video call" }];
+const formatMeetingTime = (time: string) => time
+  ? new Intl.DateTimeFormat("en-US", { hour: "numeric", minute: "2-digit", hour12: true }).format(new Date(`2000-01-01T${time}:00`))
+  : "Not set";
 
 export function MeetingsSection({ meetings, initialTrack, onMeetingsUpdated, onClientsUpdated }: Props) {
   const track = initialTrack;
@@ -119,7 +122,7 @@ export function MeetingsSection({ meetings, initialTrack, onMeetingsUpdated, onC
         </div>
         <div className="mt-3 grid grid-cols-2 gap-x-3 gap-y-2 text-xs">
           <div><span className="text-zinc-500">Date</span><p className="mt-0.5 text-zinc-200">{new Date(`${meeting.date}T00:00:00`).toLocaleDateString("en-IN", { dateStyle: "medium" })}</p></div>
-          <div><span className="text-zinc-500">Time</span><p className="mt-0.5 text-zinc-200">{meeting.time ? new Intl.DateTimeFormat("en", { hour: "numeric", minute: "2-digit", hour12: true }).format(new Date(`2000-01-01T${meeting.time}:00`)) : "Not set"}</p></div>
+          <div><span className="text-zinc-500">Time</span><p className="mt-0.5 text-zinc-200">{formatMeetingTime(meeting.time)}</p></div>
           <div><span className="text-zinc-500">Meeting</span><p className="mt-0.5 text-zinc-200">{kinds.find((kind) => kind.id === meeting.kind)?.label || meeting.kind}</p></div>
           <div><span className="text-zinc-500">Phone</span><p className="mt-0.5 break-all text-zinc-300">{meeting.phone || "—"}</p></div>
         </div>
@@ -136,20 +139,21 @@ export function MeetingsSection({ meetings, initialTrack, onMeetingsUpdated, onC
     <div className="hidden max-h-[calc(100vh-20rem)] overflow-auto overscroll-contain rounded-xl border border-zinc-800 bg-[#0e1320] lg:block">
       <table className="w-full min-w-[980px] text-left text-sm">
         <thead className="sticky top-0 z-10 border-b border-zinc-800 bg-[#111725] text-[11px] uppercase tracking-wide text-zinc-500">
-          <tr><th className="px-4 py-3">Business</th><th className="px-4 py-3">Date</th><th className="px-4 py-3">Time</th><th className="px-4 py-3">Meeting</th><th className="px-4 py-3">Phone</th><th className="px-4 py-3">Notes</th><th className="px-4 py-3">Status</th><th className="px-4 py-3">Actions</th></tr>
+          <tr><th className="px-4 py-3">Business</th><th className="px-4 py-3">Address</th><th className="px-4 py-3">Date</th><th className="px-4 py-3">Time</th><th className="px-4 py-3">Meeting</th><th className="px-4 py-3">Phone</th><th className="px-4 py-3">Notes</th><th className="px-4 py-3">Status</th><th className="px-4 py-3">Actions</th></tr>
         </thead>
         <tbody className="divide-y divide-zinc-800/80">
           {list.map((meeting) => <tr key={meeting.id} className="align-top hover:bg-zinc-900/30">
-            <td className="px-4 py-3"><div className="font-medium text-white">{meeting.name}</div>{meeting.address && <div className="mt-1 max-w-[220px] text-xs text-zinc-500">{meeting.address}</div>}<a target="_blank" rel="noreferrer" href={meeting.mapsLink} className="mt-1 inline-flex items-center gap-1 text-xs text-sky-300 hover:text-sky-200"><MapPin className="h-3 w-3"/>Google Maps<ExternalLink className="h-3 w-3"/></a></td>
+            <td className="px-4 py-3"><div className="font-medium text-white">{meeting.name}</div><a target="_blank" rel="noreferrer" href={meeting.mapsLink} className="mt-1 inline-flex items-center gap-1 text-xs text-sky-300 hover:text-sky-200"><MapPin className="h-3 w-3"/>Google Maps<ExternalLink className="h-3 w-3"/></a></td>
+            <td className="max-w-[240px] px-4 py-3 text-xs text-zinc-400">{meeting.address || "—"}</td>
             <td className="whitespace-nowrap px-4 py-3 text-zinc-300">{new Date(`${meeting.date}T00:00:00`).toLocaleDateString("en-IN", { dateStyle: "medium" })}</td>
-            <td className="whitespace-nowrap px-4 py-3 text-zinc-300">{meeting.time || <span className="text-zinc-600">Not set</span>}</td>
+            <td className="whitespace-nowrap px-4 py-3 text-zinc-300">{meeting.time ? formatMeetingTime(meeting.time) : <span className="text-zinc-600">Not set</span>}</td>
             <td className="whitespace-nowrap px-4 py-3 text-zinc-300">{kinds.find((kind) => kind.id === meeting.kind)?.label || meeting.kind}</td>
             <td className="whitespace-nowrap px-4 py-3 text-zinc-400">{meeting.phone || "—"}</td>
             <td className="max-w-[240px] px-4 py-3 text-xs text-zinc-400"><span className="line-clamp-3 whitespace-pre-wrap">{meeting.notes || "—"}</span></td>
             <td className="px-4 py-3"><span className={`rounded-full border px-2 py-1 text-[10px] uppercase ${meeting.status === "converted" ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-300" : meeting.status === "scheduled" ? "border-blue-500/40 bg-blue-500/10 text-blue-300" : "border-zinc-700 bg-zinc-800 text-zinc-400"}`}>{meeting.status === "converted" ? "Client" : meeting.status}</span></td>
             <td className="px-4 py-3"><div className="flex min-w-[190px] flex-wrap items-center gap-1.5"><button title="Edit" onClick={() => beginEdit(meeting)} className="rounded-lg border border-zinc-700 p-2 text-zinc-300 hover:bg-zinc-800"><Pencil className="h-3.5 w-3.5"/></button>{meeting.status !== "completed" && meeting.status !== "converted" && <button onClick={() => void updateStatus(meeting, "completed")} className="inline-flex items-center gap-1 rounded-lg border border-zinc-700 px-2 py-2 text-xs text-zinc-200 hover:bg-zinc-800"><Check className="h-3.5 w-3.5"/>Done</button>}{meeting.status !== "converted" && <button onClick={() => void convert(meeting)} className="inline-flex items-center gap-1 rounded-lg border border-emerald-700/60 bg-emerald-900/20 px-2 py-2 text-xs text-emerald-300 hover:bg-emerald-900/40"><Users className="h-3.5 w-3.5"/>Client</button>}<button title="Delete" onClick={() => void remove(meeting)} className="rounded-lg border border-zinc-700 p-2 text-zinc-400 hover:border-red-700 hover:text-red-300"><Trash2 className="h-3.5 w-3.5"/></button></div></td>
           </tr>)}
-          {list.length === 0 && <tr><td colSpan={8} className="px-4 py-12 text-center text-sm text-zinc-500">No meetings saved under {track === "website_software" ? "Website / Software" : "Digital Marketing"}.{otherTrackCount > 0 && <span className="mt-1 block text-zinc-400">There {otherTrackCount === 1 ? "is" : "are"} {otherTrackCount} meeting{otherTrackCount === 1 ? "" : "s"} in the other subtab.</span>}</td></tr>}
+          {list.length === 0 && <tr><td colSpan={9} className="px-4 py-12 text-center text-sm text-zinc-500">No meetings saved under {track === "website_software" ? "Website / Software" : "Digital Marketing"}.{otherTrackCount > 0 && <span className="mt-1 block text-zinc-400">There {otherTrackCount === 1 ? "is" : "are"} {otherTrackCount} meeting{otherTrackCount === 1 ? "" : "s"} in the other subtab.</span>}</td></tr>}
         </tbody>
       </table>
     </div>
