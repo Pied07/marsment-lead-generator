@@ -4,7 +4,7 @@ import { ChangeEvent, useMemo, useRef, useState } from "react";
 import type { MeetingKind, MeetingRecord, MeetingStatus, MeetingTrack } from "@/lib/types";
 import { parseCsv } from "@/lib/csv";
 import { MeetingDatePicker, MeetingTimePicker } from "@/components/MeetingDateTimePicker";
-import { Check, Download, ExternalLink, MapPin, Pencil, Plus, Trash2, Upload, Users, X } from "lucide-react";
+import { Check, Download, ExternalLink, MapPin, Pencil, Plus, Settings, Trash2, Upload, Users, X } from "lucide-react";
 
 interface Props { meetings: MeetingRecord[]; initialTrack: MeetingTrack; onMeetingsUpdated: (items: MeetingRecord[]) => void; onClientsUpdated: (items: import("@/lib/types").ClientRecord[]) => void; }
 const emptyForm = (track: MeetingTrack) => ({ name: "", mapsLink: "", address: "", phone: "", date: "", time: "", kind: "call" as MeetingKind, track, notes: "" });
@@ -12,6 +12,26 @@ const kinds: { id: MeetingKind; label: string }[] = [{ id: "call", label: "Call 
 const formatMeetingTime = (time: string) => time
   ? new Intl.DateTimeFormat("en-US", { hour: "numeric", minute: "2-digit", hour12: true }).format(new Date(`2000-01-01T${time}:00`))
   : "Not set";
+
+function MeetingActions({ meeting, onEdit, onDone, onConvert, onDelete }: {
+  meeting: MeetingRecord;
+  onEdit: () => void;
+  onDone: () => void;
+  onConvert: () => void;
+  onDelete: () => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const menuItem = "flex w-full items-center gap-2 rounded-md px-3 py-2 text-left text-xs text-zinc-200 hover:bg-zinc-800";
+  return <div className="relative inline-block">
+    <button type="button" aria-label={`Meeting actions for ${meeting.name}`} aria-expanded={open} onClick={() => setOpen(!open)} className="rounded-lg border border-zinc-700 p-2 text-zinc-300 hover:bg-zinc-800"><Settings className="h-4 w-4"/></button>
+    {open && <><button type="button" aria-label="Close actions menu" className="fixed inset-0 z-20 cursor-default" onClick={() => setOpen(false)}/><div role="menu" className="absolute right-0 top-full z-30 mt-1 min-w-36 rounded-lg border border-zinc-700 bg-[#111725] p-1 shadow-xl shadow-black/40">
+      <button type="button" role="menuitem" className={menuItem} onClick={() => { setOpen(false); onEdit(); }}><Pencil className="h-3.5 w-3.5"/>Edit</button>
+      {meeting.status !== "completed" && meeting.status !== "converted" && <button type="button" role="menuitem" className={menuItem} onClick={() => { setOpen(false); onDone(); }}><Check className="h-3.5 w-3.5"/>Done</button>}
+      {meeting.status !== "converted" && <button type="button" role="menuitem" className={menuItem} onClick={() => { setOpen(false); onConvert(); }}><Users className="h-3.5 w-3.5"/>Convert to client</button>}
+      <button type="button" role="menuitem" className={`${menuItem} text-red-300 hover:bg-red-950/40`} onClick={() => { setOpen(false); onDelete(); }}><Trash2 className="h-3.5 w-3.5"/>Delete</button>
+    </div></>}
+  </div>;
+}
 
 export function MeetingsSection({ meetings, initialTrack, onMeetingsUpdated, onClientsUpdated }: Props) {
   const track = initialTrack;
@@ -127,12 +147,7 @@ export function MeetingsSection({ meetings, initialTrack, onMeetingsUpdated, onC
           <div><span className="text-zinc-500">Phone</span><p className="mt-0.5 break-all text-zinc-300">{meeting.phone || "—"}</p></div>
         </div>
         {meeting.notes && <p className="mt-3 whitespace-pre-wrap break-words text-xs text-zinc-400">{meeting.notes}</p>}
-        <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-zinc-800 pt-3">
-          <button title="Edit" onClick={() => beginEdit(meeting)} className="rounded-lg border border-zinc-700 p-2 text-zinc-300 hover:bg-zinc-800"><Pencil className="h-3.5 w-3.5"/></button>
-          {meeting.status !== "completed" && meeting.status !== "converted" && <button onClick={() => void updateStatus(meeting, "completed")} className="inline-flex items-center gap-1 rounded-lg border border-zinc-700 px-2.5 py-2 text-xs text-zinc-200 hover:bg-zinc-800"><Check className="h-3.5 w-3.5"/>Done</button>}
-          {meeting.status !== "converted" && <button onClick={() => void convert(meeting)} className="inline-flex items-center gap-1 rounded-lg border border-emerald-700/60 bg-emerald-900/20 px-2.5 py-2 text-xs text-emerald-300 hover:bg-emerald-900/40"><Users className="h-3.5 w-3.5"/>Client</button>}
-          <button title="Delete" onClick={() => void remove(meeting)} className="rounded-lg border border-zinc-700 p-2 text-zinc-400 hover:border-red-700 hover:text-red-300"><Trash2 className="h-3.5 w-3.5"/></button>
-        </div>
+        <div className="mt-4 flex items-center justify-end border-t border-zinc-800 pt-3"><MeetingActions meeting={meeting} onEdit={() => beginEdit(meeting)} onDone={() => void updateStatus(meeting, "completed")} onConvert={() => void convert(meeting)} onDelete={() => void remove(meeting)}/></div>
       </article>)}
       {list.length === 0 && <div className="rounded-xl border border-zinc-800 bg-[#0e1320] px-4 py-10 text-center text-sm text-zinc-500">No meetings saved under {track === "website_software" ? "Website / Software" : "Digital Marketing"}.{otherTrackCount > 0 && <span className="mt-1 block text-zinc-400">There {otherTrackCount === 1 ? "is" : "are"} {otherTrackCount} meeting{otherTrackCount === 1 ? "" : "s"} in the other subtab.</span>}</div>}
     </div>
@@ -151,7 +166,7 @@ export function MeetingsSection({ meetings, initialTrack, onMeetingsUpdated, onC
             <td className="whitespace-nowrap px-4 py-3 text-zinc-400">{meeting.phone || "—"}</td>
             <td className="max-w-[240px] px-4 py-3 text-xs text-zinc-400"><span className="line-clamp-3 whitespace-pre-wrap">{meeting.notes || "—"}</span></td>
             <td className="px-4 py-3"><span className={`rounded-full border px-2 py-1 text-[10px] uppercase ${meeting.status === "converted" ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-300" : meeting.status === "scheduled" ? "border-blue-500/40 bg-blue-500/10 text-blue-300" : "border-zinc-700 bg-zinc-800 text-zinc-400"}`}>{meeting.status === "converted" ? "Client" : meeting.status}</span></td>
-            <td className="px-4 py-3"><div className="flex min-w-[190px] flex-wrap items-center gap-1.5"><button title="Edit" onClick={() => beginEdit(meeting)} className="rounded-lg border border-zinc-700 p-2 text-zinc-300 hover:bg-zinc-800"><Pencil className="h-3.5 w-3.5"/></button>{meeting.status !== "completed" && meeting.status !== "converted" && <button onClick={() => void updateStatus(meeting, "completed")} className="inline-flex items-center gap-1 rounded-lg border border-zinc-700 px-2 py-2 text-xs text-zinc-200 hover:bg-zinc-800"><Check className="h-3.5 w-3.5"/>Done</button>}{meeting.status !== "converted" && <button onClick={() => void convert(meeting)} className="inline-flex items-center gap-1 rounded-lg border border-emerald-700/60 bg-emerald-900/20 px-2 py-2 text-xs text-emerald-300 hover:bg-emerald-900/40"><Users className="h-3.5 w-3.5"/>Client</button>}<button title="Delete" onClick={() => void remove(meeting)} className="rounded-lg border border-zinc-700 p-2 text-zinc-400 hover:border-red-700 hover:text-red-300"><Trash2 className="h-3.5 w-3.5"/></button></div></td>
+            <td className="px-4 py-3"><MeetingActions meeting={meeting} onEdit={() => beginEdit(meeting)} onDone={() => void updateStatus(meeting, "completed")} onConvert={() => void convert(meeting)} onDelete={() => void remove(meeting)}/></td>
           </tr>)}
           {list.length === 0 && <tr><td colSpan={9} className="px-4 py-12 text-center text-sm text-zinc-500">No meetings saved under {track === "website_software" ? "Website / Software" : "Digital Marketing"}.{otherTrackCount > 0 && <span className="mt-1 block text-zinc-400">There {otherTrackCount === 1 ? "is" : "are"} {otherTrackCount} meeting{otherTrackCount === 1 ? "" : "s"} in the other subtab.</span>}</td></tr>}
         </tbody>
