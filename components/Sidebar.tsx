@@ -113,7 +113,7 @@ export function Sidebar({
   const [expandedGroup, setExpandedGroup] = useState<string | null>(activeGroup);
   const [mobileExpandedGroup, setMobileExpandedGroup] = useState<string | null>(null);
   return (
-    <aside className="sticky top-0 z-50 w-full shrink-0 border-b border-zinc-800/80 bg-[#0b0f19] lg:static lg:z-auto lg:w-68 lg:border-b-0 lg:border-r lg:flex lg:flex-col">
+    <aside className="sticky top-0 z-50 w-full shrink-0 border-b border-zinc-800/80 bg-[#0b0f19] lg:fixed lg:inset-y-0 lg:left-0 lg:z-40 lg:w-68 lg:overflow-y-auto lg:border-b-0 lg:border-r lg:flex lg:flex-col">
       {/* Brand Header with MarsMent Logo */}
       <div className="flex items-center gap-3 border-b border-zinc-800/80 p-3 sm:p-5">
         <div className="relative h-12 w-12 rounded-xl bg-zinc-950 border border-zinc-800 flex items-center justify-center overflow-hidden shrink-0">

@@ -122,6 +122,7 @@ export interface MeetingRecord {
   id: string;
   name: string;
   mapsLink: string;
+  address?: string;
   phone: string | null;
   date: string;
   time: string;

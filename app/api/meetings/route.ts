@@ -43,7 +43,7 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Name, Google Maps link, and date are required. Time is optional." }, { status: 400 });
     }
     const now = new Date().toISOString();
-    const meeting: MeetingRecord = { ...input, id: input.id || `meeting-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`, name: input.name.trim(), mapsLink: input.mapsLink.trim(), phone: input.phone?.trim() || null, time: input.time || "", notes: input.notes || "", status: input.status || "scheduled", createdAt: input.createdAt || now, updatedAt: now };
+    const meeting: MeetingRecord = { ...input, id: input.id || `meeting-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`, name: input.name.trim(), mapsLink: input.mapsLink.trim(), address: input.address?.trim() || "", phone: input.phone?.trim() || null, time: input.time || "", notes: input.notes || "", status: input.status || "scheduled", createdAt: input.createdAt || now, updatedAt: now };
     const current = await readMeetings();
     const merged = current.some((item) => item.id === meeting.id) ? current.map((item) => item.id === meeting.id ? meeting : item) : [meeting, ...current];
     await writeMeetings(merged);

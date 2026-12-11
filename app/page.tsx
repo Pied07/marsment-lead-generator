@@ -162,7 +162,7 @@ export default function Dashboard() {
   }
 
   return (
-    <div className="flex flex-col lg:flex-row min-h-screen">
+    <div className="flex min-h-screen flex-col lg:flex-row">
       <Sidebar
         activeTab={activeTab}
         onSelectTab={setActiveTab}
@@ -175,7 +175,7 @@ export default function Dashboard() {
         config={config}
       />
 
-      <main className={`min-w-0 flex-1 flex flex-col ${activeTab === "website_leads" || activeTab === "marketing_leads" || activeTab === "qualified" ? "lg:h-screen lg:min-h-0 lg:overflow-hidden" : "min-h-screen overflow-auto"}`}>
+      <main className={`min-w-0 flex-1 flex flex-col lg:ml-68 ${["website_leads","marketing_leads","qualified","meeting_website","meeting_marketing"].includes(activeTab) ? "lg:h-screen lg:min-h-0 lg:overflow-hidden" : "min-h-screen overflow-auto"}`}>
         {/* Top Control Bar */}
         <header className="border-b border-zinc-800/80 bg-[#0b0f19]/70 px-4 py-3 sm:px-6 lg:px-8 flex flex-wrap items-center justify-between gap-3">
           <div className="min-w-0 text-[11px] leading-relaxed text-zinc-400 sm:text-xs">
@@ -213,7 +213,7 @@ export default function Dashboard() {
           </div>
         </header>
 
-        <div className={`max-w-7xl w-full min-w-0 mx-auto p-4 sm:p-6 lg:p-8 flex-1 ${activeTab === "website_leads" || activeTab === "marketing_leads" || activeTab === "qualified" ? "lg:min-h-0 lg:overflow-hidden" : ""}`}>
+        <div className={`max-w-7xl w-full min-w-0 mx-auto p-4 sm:p-6 lg:p-8 flex-1 ${["website_leads","marketing_leads","qualified","meeting_website","meeting_marketing"].includes(activeTab) ? "lg:min-h-0 lg:overflow-hidden" : ""}`}>
           {loadError && (
             <div role="alert" className="mb-5 rounded-lg border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-200">
               Dashboard data could not be loaded: {loadError}. Check your private Vercel Blob store connection and restart the dev server.
