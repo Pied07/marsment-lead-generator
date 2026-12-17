@@ -2,6 +2,28 @@ import { NextResponse } from "next/server";
 import { readClients, readMeetings, writeClients, writeMeetings } from "@/lib/storage";
 import type { ClientRecord, MeetingRecord } from "@/lib/types";
 
+const BUFFER_MS = 2 * 60 * 60 * 1000;
+function meetingTimestamp(meeting: Pick<MeetingRecord, "date" | "time">) {
+  if (!meeting.date || !meeting.time) return null;
+  const value = Date.parse(`${meeting.date}T${meeting.time}:00Z`);
+  return Number.isFinite(value) ? value : null;
+}
+function findCollision(candidate: MeetingRecord, existing: MeetingRecord[]) {
+  const candidateTime = meetingTimestamp(candidate);
+  if (candidateTime === null) return null;
+  return existing.find((item) => {
+    if (item.id === candidate.id || item.status === "cancelled") return false;
+    const existingTime = meetingTimestamp(item);
+    return existingTime !== null && Math.abs(candidateTime - existingTime) < BUFFER_MS;
+  }) || null;
+}
+function collisionMessage(meeting: MeetingRecord) {
+  const time = meeting.time
+    ? new Intl.DateTimeFormat("en-US", { hour: "numeric", minute: "2-digit", hour12: true, timeZone: "UTC" }).format(new Date(`${meeting.date}T${meeting.time}:00Z`))
+    : "time not set";
+  return `This time conflicts with ${meeting.name} on ${meeting.date} at ${time}. Meetings must be at least 2 hours apart.`;
+}
+
 export async function GET() {
   try {
     return NextResponse.json({ meetings: await readMeetings() });
@@ -33,7 +55,13 @@ export async function POST(request: Request) {
       const incoming = body.meetings.filter((item) => item?.id && item.name && item.date && item.mapsLink);
       const meetings = await readMeetings();
       const byId = new Map(meetings.map((item) => [item.id, item]));
-      for (const item of incoming) byId.set(item.id, item);
+      const accepted: MeetingRecord[] = [];
+      for (const item of incoming) {
+        const collision = findCollision(item, [...byId.values(), ...accepted]);
+        if (collision) return NextResponse.json({ error: collisionMessage(collision), collision }, { status: 409 });
+        accepted.push(item);
+      }
+      for (const item of accepted) byId.set(item.id, item);
       const merged = [...byId.values()];
       await writeMeetings(merged);
       return NextResponse.json({ meetings: merged, importedCount: incoming.length });
@@ -45,6 +73,8 @@ export async function POST(request: Request) {
     const now = new Date().toISOString();
     const meeting: MeetingRecord = { ...input, id: input.id || `meeting-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`, name: input.name.trim(), mapsLink: input.mapsLink.trim(), address: input.address?.trim() || "", phone: input.phone?.trim() || null, time: input.time || "", notes: input.notes || "", status: input.status || "scheduled", createdAt: input.createdAt || now, updatedAt: now };
     const current = await readMeetings();
+    const collision = findCollision(meeting, current);
+    if (collision) return NextResponse.json({ error: collisionMessage(collision), collision }, { status: 409 });
     const merged = current.some((item) => item.id === meeting.id) ? current.map((item) => item.id === meeting.id ? meeting : item) : [meeting, ...current];
     await writeMeetings(merged);
     return NextResponse.json({ meeting, meetings: merged });
